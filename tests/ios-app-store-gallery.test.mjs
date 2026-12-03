@@ -158,8 +158,15 @@ function mockApple(options = {}) {
       if (result.attributes.assetDeliveryState.state === 'UPLOAD_COMPLETE' && options.omitProcessingIdentity) {
         delete result.attributes.sourceFileChecksum; delete result.attributes.fileName;
       }
+      if (result.attributes.assetDeliveryState.state === 'COMPLETE' && count <= (options.completeIdentityPendingReads ?? 0)) {
+        for (const field of ['sourceFileChecksum', 'fileName']) {
+          if (options.nullCompleteIdentity) result.attributes[field] = null;
+          else delete result.attributes[field];
+        }
+      }
       if (options.changedChecksum) result.attributes.sourceFileChecksum = '0'.repeat(32);
       if (options.canonicalSource && result.attributes.assetDeliveryState.state === 'COMPLETE') result.attributes.fileName = 'SOURCE';
+      if (options.changedProcessingSize) result.attributes.fileSize = 1;
       if (options.foreignShotParent) result.relationships.appScreenshotSet.data.id = 'foreign-set';
       return json(result);
     }
@@ -325,6 +332,40 @@ test('transient processing omission waits for COMPLETE; explicit wrong checksum 
     await assert.rejects(apply(mock, planned.plan, planned.files), error => {
       assert.ok(error.receipt.families[0].scenes[0].screenshotId); assert.equal(error.receipt.completed, false); return true;
     });
+    assert.equal(mock.calls.filter(x => x.method === 'POST' && x.path === '/v1/appScreenshots').length, 1);
+    assert.equal(mock.calls.filter(x => x.method === 'PATCH' && x.path.includes('/relationships/')).length, 0);
+  }
+});
+
+test('COMPLETE with temporarily missing or null identity keeps polling until fully verified', async () => {
+  for (const nullCompleteIdentity of [false, true]) {
+    const mock = mockApple({ completeIdentityPendingReads: 1, nullCompleteIdentity }), { plan, files } = await planWith(mock), saved = [];
+    const receipt = await apply(mock, plan, files, { persistReceipt: value => saved.push(value) });
+    assert.ok(receipt.completed);
+    assert.ok(saved.some(value => value.families[0].scenes[0].state === 'VERIFYING_IDENTITY'));
+    for (const family of receipt.families) for (const scene of family.scenes) assert.equal(scene.state, 'COMPLETE');
+    assert.equal(mock.calls.filter(x => x.method === 'POST' && x.path === '/v1/appScreenshots').length, 10);
+    assert.equal(mock.calls.filter(x => x.method === 'GET' && x.path === '/v1/appScreenshots/created-shot-1').length, 3);
+  }
+});
+
+test('COMPLETE with persistently absent identity never passes verification or changes order', async () => {
+  const mock = mockApple({ completeIdentityPendingReads: 10, nullCompleteIdentity: true }), { plan, files } = await planWith(mock);
+  await assert.rejects(apply(mock, plan, files, { pollAttempts: 2 }), error => {
+    assert.equal(error.receipt.completed, false); assert.equal(error.receipt.families[0].scenes[0].state, 'VERIFYING_IDENTITY');
+    return /processing is incomplete/.test(error.message);
+  });
+  assert.equal(mock.calls.filter(x => x.method === 'POST' && x.path === '/v1/appScreenshots').length, 1);
+  assert.equal(mock.calls.filter(x => x.method === 'PATCH' && x.path.includes('/relationships/')).length, 0);
+});
+
+test('explicit processing identity conflicts fail immediately even while other identity fields are absent', async () => {
+  for (const invalid of [{ changedChecksum: true }, { canonicalSource: true }, { changedProcessingSize: true }, { foreignShotParent: true }]) {
+    const mock = mockApple({ completeIdentityPendingReads: 1, nullCompleteIdentity: true, ...invalid }), { plan, files } = await planWith(mock);
+    let waits = 0;
+    await assert.rejects(apply(mock, plan, files, { wait: async () => { waits++; } }));
+    assert.equal(waits, 0);
+    assert.equal(mock.calls.filter(x => x.method === 'GET' && x.path === '/v1/appScreenshots/created-shot-1').length, 1);
     assert.equal(mock.calls.filter(x => x.method === 'POST' && x.path === '/v1/appScreenshots').length, 1);
     assert.equal(mock.calls.filter(x => x.method === 'PATCH' && x.path.includes('/relationships/')).length, 0);
   }

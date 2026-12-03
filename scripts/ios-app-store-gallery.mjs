@@ -381,7 +381,7 @@ function samePlan(plan, fresh) {
   const { planHash, ...material } = plan ?? {};
   return planHash === hash(material) && stable(plan) === stable(fresh);
 }
-function processed(resource, image, setId, { reservation = false, reused = false } = {}) {
+function processed(resource, image, setId, { reservation = false, reused = false, waitForIdentity = false } = {}) {
   owner(resource, 'appScreenshotSet', 'appScreenshotSets', setId);
   const attr = resource.attributes ?? {}, state = stateOf(resource);
   check(attr.fileSize === image.fileSize, 'Apple screenshot size differs from the reviewed file.');
@@ -393,6 +393,10 @@ function processed(resource, image, setId, { reservation = false, reused = false
   if (!reused && attr.fileName != null) check(attr.fileName === image.fileName, 'Apple screenshot name differs from the reserved file.');
   check(['AWAITING_UPLOAD', 'UPLOAD_COMPLETE', 'COMPLETE', 'FAILED'].includes(state), 'Apple screenshot processing state is unrecognized.');
   check(state !== 'FAILED', 'Apple reported failed screenshot processing.');
+  // Apple can publish COMPLETE before its checksum or filename becomes visible.
+  // Only the upload poll may wait for these absent fields; every final check
+  // still requires the full identity and every explicit mismatch above fails.
+  if (state === 'COMPLETE' && waitForIdentity && (attr.sourceFileChecksum == null || (!reused && attr.fileName == null))) return 'VERIFYING_IDENTITY';
   if (state === 'COMPLETE') check(typeof attr.sourceFileChecksum === 'string' && attr.sourceFileChecksum.toLowerCase() === image.md5
     && (reused || attr.fileName === image.fileName), 'Completed Apple screenshot identity could not be verified.');
   return state;
@@ -475,7 +479,7 @@ export async function applyPlan({ client, plan, gallery, reviewedManifestSha256,
           check(item.state !== 'FAILED', 'Apple reported failed screenshot processing.');
           if (attempt > 0) await wait(2000);
           const checked = await readShot(client.request, shot.id);
-          item.state = processed(checked, image, family.setId); save();
+          item.state = processed(checked, image, family.setId, { waitForIdentity: true }); save();
           if (item.state === 'COMPLETE') break;
         }
         check(item.state === 'COMPLETE', 'Screenshot processing is incomplete; inspect the receipt resource IDs before retrying.');
