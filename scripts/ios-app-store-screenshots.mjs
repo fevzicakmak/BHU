@@ -66,6 +66,44 @@ function galleryAutomation(view) {
     return { bounds: [r.top, r.right, r.bottom, r.left].map(value => Math.round(value * 100) / 100),
       visible: r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' && !!hit && (element === hit || element.contains(hit)) };
   };
+  const entryLayoutPreparation = [];
+  const settledEntryLayout = async () => {
+    const selectors = ['[data-form-type="expense"]', '#form-amount', '#form-date', '#form-customer'];
+    const startedAt = performance.now();
+    let previous = null, stableAt = null, stableSamples = 0;
+    while (performance.now() - startedAt < 3000) {
+      await frame();
+      // Selecting expense rerenders and focuses a production control. Let native
+      // controls, fonts and any resulting scroll settle before typing the next
+      // field, rather than filling the complete form in the navigation frame.
+      const controls = selectors.map(selector => document.querySelector(selector));
+      const measured = controls.map(element => element?.isConnected ? geometry(element) : null);
+      const rootStyle = getComputedStyle(document.documentElement);
+      const nativeTop = parseFloat(rootStyle.getPropertyValue('--bhu-safe-top'));
+      const nativeBottom = parseFloat(rootStyle.getPropertyValue('--bhu-safe-bottom'));
+      const header = document.querySelector('.topbar')?.getBoundingClientRect();
+      const headerBounds = header ? [header.top, header.right, header.bottom, header.left] : [];
+      const viewport = [innerWidth, innerHeight, window.visualViewport?.offsetTop || 0,
+        window.visualViewport?.height || innerHeight];
+      const environment = [nativeTop, nativeBottom, ...headerBounds, ...viewport];
+      const valid = measured.every(item => item?.visible && item.bounds.every(Number.isFinite))
+        && nativeTop > 0 && nativeBottom >= 0 && headerBounds.length === 4 && header.height > 0
+        && environment.every(Number.isFinite) && document.fonts?.status !== 'loading';
+      const bounds = valid ? measured.map(item => item.bounds) : null;
+      const unchanged = previous && bounds && bounds.every((rect, index) => rect.every((value, axis) => Math.abs(value - previous.bounds[index][axis]) <= 0.5))
+        && environment.every((value, index) => Math.abs(value - previous.environment[index]) <= 0.5);
+      const now = performance.now();
+      if (unchanged) stableSamples++;
+      else { stableAt = valid ? now : null; stableSamples = valid ? 1 : 0; }
+      if (valid && stableSamples >= 5 && now - stableAt >= 500) {
+        return { stableSamples, stableMilliseconds: Math.round(now - stableAt), bounds,
+          nativeInsets: { top: nativeTop, bottom: nativeBottom }, headerBounds, viewport };
+      }
+      previous = bounds ? { bounds, environment } : null;
+      await pause(80);
+    }
+    throw new Error('CAPTURE_ENTRY_LAYOUT_NOT_SETTLED');
+  };
   const attempt = async () => {
     if (started || document.readyState !== 'complete' || document.querySelector('#app-loading') || document.querySelector('#app[inert]')) return;
     started = true;
@@ -74,8 +112,10 @@ function galleryAutomation(view) {
       else click('.nav-item[data-tab="' + (view === 'entry' ? 'add' : view) + '"]');
       if (view === 'entry') {
         click('[data-form-type="expense"]');
+        entryLayoutPreparation.push(await settledEntryLayout());
         input('form-amount', '2.250,00');
         input('form-date', '2026-11-24');
+        entryLayoutPreparation.push(await settledEntryLayout());
         // The production input listener opens its real suggestions. No focus()
         // or keyboard suppression is needed; the unsaved draft never commits.
         input('form-customer', 'Örnek T');
@@ -118,6 +158,7 @@ function galleryAutomation(view) {
         const measurements = Object.fromEntries(Object.entries(controls).map(([key, element]) => [key, geometry(element)]));
         emit({ view, ready: true, tab: document.querySelector('.nav-item.active')?.dataset.tab,
           modalOpen: !!document.querySelector('.modal'), content,
+          entryLayoutPreparation: view === 'entry' ? entryLayoutPreparation : undefined,
           visible: Object.fromEntries(Object.entries(measurements).map(([key, value]) => [key, value.visible])),
           bounds: Object.fromEntries(Object.entries(measurements).map(([key, value]) => [key, value.bounds])) });
         await pause(400);

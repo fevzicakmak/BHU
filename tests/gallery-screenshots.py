@@ -91,6 +91,13 @@ def run():
                 exec(compile(ast.Module(body=[gate], type_ignores=[]), 'generated-gallery-browser-gate', 'exec'), namespace)
                 safe = {'top': top, 'right': width, 'bottom': height - bottom, 'left': 0}
                 proof = namespace['capture_gallery_ui']('\n'.join(calls + reports), {'safe': safe}, view)
+                if view == 'entry':
+                    preparation = proof.get('entryLayoutPreparation', [])
+                    assert len(preparation) == 2, (family, view, 'Missing genuine form-layout waits')
+                    assert all(item['stableSamples'] >= 5 and item['stableMilliseconds'] >= 500
+                               and len(item['bounds']) == 4 and item['nativeInsets']['top'] == top
+                               and item['nativeInsets']['bottom'] == bottom and len(item['headerBounds']) == 4
+                               and len(item['viewport']) == 4 for item in preparation), (family, view, preparation)
                 assert page.evaluate('device.currentRaw()') == raw
                 assert page.evaluate('document.activeElement?.tagName') not in ['INPUT', 'TEXTAREA'], (family, view, 'Unexpected focused text input')
                 image = family + '-' + view + '-browser-diagnostic.png'
