@@ -70,8 +70,8 @@ function galleryAutomation(view) {
   const settledEntryLayout = async () => {
     const selectors = ['[data-form-type="expense"]', '#form-amount', '#form-date', '#form-customer'];
     const startedAt = performance.now();
-    let previous = null, stableAt = null, stableSamples = 0;
-    while (performance.now() - startedAt < 3000) {
+    let previous = null, stableAt = null, stableSamples = 0, lastSample = null;
+    while (performance.now() - startedAt < 30000) {
       await frame();
       // Selecting expense rerenders and focuses a production control. Let native
       // controls, fonts and any resulting scroll settle before typing the next
@@ -95,14 +95,37 @@ function galleryAutomation(view) {
       const now = performance.now();
       if (unchanged) stableSamples++;
       else { stableAt = valid ? now : null; stableSamples = valid ? 1 : 0; }
+      // Keep only one bounded readiness sample. If a hosted simulator cannot
+      // settle, its failing condition is evidence rather than an unexplained
+      // timeout; no input values or persistent data are recorded here.
+      lastSample = { phase: entryLayoutPreparation.length + 1,
+        elapsedMilliseconds: Math.round(now - startedAt), stableSamples,
+        stableMilliseconds: stableAt === null ? 0 : Math.round(now - stableAt),
+        valid, unchanged: !!unchanged,
+        conditions: {
+          controlsConnected: controls.every(element => element?.isConnected),
+          controlsVisible: measured.every(item => item?.visible),
+          controlBoundsFinite: measured.every(item => item && item.bounds.every(Number.isFinite)),
+          nativeTopPositive: nativeTop > 0, nativeBottomNonnegative: nativeBottom >= 0,
+          headerPresent: headerBounds.length === 4 && header.height > 0,
+          environmentFinite: environment.every(Number.isFinite), fontsReady: document.fonts?.status !== 'loading' },
+        controls: selectors.map((selector, index) => ({ selector, connected: !!controls[index]?.isConnected,
+          visible: !!measured[index]?.visible, bounds: measured[index]?.bounds || null })),
+        nativeInsets: { top: Number.isFinite(nativeTop) ? nativeTop : null,
+          bottom: Number.isFinite(nativeBottom) ? nativeBottom : null },
+        headerBounds, viewport, fontsStatus: document.fonts?.status || 'unavailable' };
       if (valid && stableSamples >= 5 && now - stableAt >= 500) {
-        return { stableSamples, stableMilliseconds: Math.round(now - stableAt), bounds,
+        return { stableSamples, stableMilliseconds: Math.round(now - stableAt),
+          elapsedMilliseconds: Math.round(now - startedAt), bounds,
           nativeInsets: { top: nativeTop, bottom: nativeBottom }, headerBounds, viewport };
       }
       previous = bounds ? { bounds, environment } : null;
       await pause(80);
     }
-    throw new Error('CAPTURE_ENTRY_LAYOUT_NOT_SETTLED');
+    const error = new Error('CAPTURE_ENTRY_LAYOUT_NOT_SETTLED');
+    error.captureEntryLayout = lastSample || { phase: entryLayoutPreparation.length + 1,
+      elapsedMilliseconds: Math.round(performance.now() - startedAt) };
+    throw error;
   };
   const attempt = async () => {
     if (started || document.readyState !== 'complete' || document.querySelector('#app-loading') || document.querySelector('#app[inert]')) return;
@@ -163,7 +186,8 @@ function galleryAutomation(view) {
           bounds: Object.fromEntries(Object.entries(measurements).map(([key, value]) => [key, value.bounds])) });
         await pause(400);
       }
-    } catch (error) { emit({ view, ready: false, error: String(error.message) }); }
+    } catch (error) { emit({ view, ready: false, error: String(error.message),
+      ...(error.captureEntryLayout ? { entryLayoutFailure: error.captureEntryLayout } : {}) }); }
   };
   document.addEventListener('kasa:render', attempt);
   const timer = setInterval(() => { if (started) clearInterval(timer); else attempt(); }, 200);
