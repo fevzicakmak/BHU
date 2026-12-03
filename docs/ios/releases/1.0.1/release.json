@@ -5,7 +5,7 @@
   "bundleIdentifier": "com.fevzicakmak.bhu",
   "appAppleId": "6835483226",
   "scope": "store-listing-refresh",
-  "status": "prepared-not-submitted",
+  "status": "waiting-for-review",
   "metadataFile": "metadata.tr.json",
   "whatsNewFile": "whatsNew.txt",
   "reviewNotesFile": "review-notes.en.txt",
@@ -51,5 +51,13 @@
       "id": "settings",
       "screen": "Ayarlar ve yedekleme"
     }
-  ]
+  ],
+  "submittedAt": "2026-12-03T21:27:51.887Z",
+  "reviewSubmissionId": "1f803dd3-32ff-4b4d-9529-e6e368eb4225",
+  "buildId": "a0b9cb79-1ce1-4ca6-97ed-3226f8fa5185",
+  "screenshotCounts": {
+    "iPhone": 5,
+    "iPad": 5
+  },
+  "reviewedManifestSha256": "3647fa95041794ce5aa687451847837d35fdac199a0f5f814f167a9ed09fd1d0"
 }

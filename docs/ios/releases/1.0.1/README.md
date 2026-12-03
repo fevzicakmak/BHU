@@ -1,6 +1,6 @@
 # BHU 1.0.1 / build 6.1 mağaza paketi
 
-Bu klasör, Türkçe mağaza sayfasının yenilenmesi için hazırlanmış sürüme özel kaynakları içerir. Dosyaların hazırlanması; yeni build üretildiği, Apple'a yüklendiği, incelemeye gönderildiği veya yayımlandığı anlamına gelmez. Yayındaki 1.0'ın kanonik `docs/ios/metadata.tr.json` dosyası ve `docs/ios/metadata/tr-TR/` kopyaları değiştirilmez.
+Bu klasör, Türkçe mağaza sayfasının yenilenmesi için sürüme özel kaynakları içerir. **1.0.1 / build 6.1, 3 Aralık 2026 tarihinde Apple incelemesine gönderildi; API üzerinden doğrulanan durum `WAITING_FOR_REVIEW`.** Gönderim kimlikleri ve doğrulama kapsamı [STATUS.md](STATUS.md) dosyasındadır. Yayındaki 1.0'ın kanonik `docs/ios/metadata.tr.json` dosyası ve `docs/ios/metadata/tr-TR/` kopyaları, yeni sürüm onaylanana kadar korunur.
 
 Kullanıcı tarafından onaylanan görünen ad **BHU: Harcama ve Hesap Takibi**; alt başlık **Gelir, gider ve bakiye**. Bu güncelleme mağaza adını, açıklamaları, anahtar kelimeleri ve gerçek ekran görüntülerinin kapsamını yeniler; uygulamanın ana işleyişini değiştirdiğini veya yeni çekirdek özellikler/hata düzeltmeleri sunduğunu iddia etmez.
 
