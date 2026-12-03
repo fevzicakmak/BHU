@@ -12,6 +12,14 @@ on:
           - both
           - iPhone
           - iPad
+      host:
+        description: Use the Intel pool if the newer macOS pool has no available runner
+        type: choice
+        required: true
+        default: modern
+        options:
+          - modern
+          - intel
       view:
         description: Gallery adds four genuine scenes per family; reuse the approved account image as image three
         type: choice
@@ -37,7 +45,7 @@ jobs:
   capture:
     name: ${{ matrix.family }} / ${{ matrix.view }}
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: ${{ inputs.host == 'intel' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
