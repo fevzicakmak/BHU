@@ -373,6 +373,7 @@ function safeReceipt(plan) {
       orderState: 'NOT_STARTED', desiredOrder: [], scenes: a.scenes.map((s, index) => ({ scene: s.scene,
         fileName: plan.images[a.family][index].fileName, sha256: plan.images[a.family][index].sha256, md5: plan.images[a.family][index].md5,
         fileSize: plan.images[a.family][index].fileSize, screenshotId: s.existingScreenshotId, screenshotCreated: false,
+        reservationOperationCount: null, reservationOperationSource: null,
         state: s.action === 'reuse' ? 'COMPLETE' : 'NOT_STARTED' })) })),
     doesNotVerify: ['App Review submission or approval', 'Search ranking', 'StoreKit purchases', 'Public storefront propagation'] };
 }
@@ -434,12 +435,28 @@ export async function applyPlan({ client, plan, gallery, reviewedManifestSha256,
         let shot = single(await client.request('POST', '/v1/appScreenshots', {}, { data: { type: 'appScreenshots',
           attributes: { fileName: image.fileName, fileSize: image.fileSize }, relationships: {
             appScreenshotSet: { data: { type: 'appScreenshotSets', id: family.setId } } } } }), 'appScreenshots');
-        item.screenshotId = shot.id; item.screenshotCreated = true; item.state = stateOf(shot); save();
-        // Sparse reservation linkage must be explicitly re-read, never assumed.
-        if (relation(shot, 'appScreenshotSet') === undefined) shot = await readShot(client.request, shot.id, { uploadOperations: true });
+        // The reservation response owns its upload instructions. A later parent
+        // verification GET may return an empty array, so keep the POST operations.
+        let reservationOperations = shot.attributes?.uploadOperations;
+        const needsOperations = reservationOperations == null || (Array.isArray(reservationOperations) && reservationOperations.length === 0);
+        item.screenshotId = shot.id; item.screenshotCreated = true; item.state = stateOf(shot);
+        item.reservationOperationSource = 'POST';
+        item.reservationOperationCount = Array.isArray(reservationOperations) ? reservationOperations.length : null; save();
+        // Sparse linkage still requires a strict parent and file identity check
+        // before any upload capability is validated or used.
+        if (relation(shot, 'appScreenshotSet') === undefined || needsOperations) {
+          if (relation(shot, 'appScreenshotSet') !== undefined) processed(shot, image, family.setId, { reservation: true });
+          shot = await readShot(client.request, shot.id, { uploadOperations: true });
+          processed(shot, image, family.setId, { reservation: true });
+          if (needsOperations) {
+            reservationOperations = shot.attributes?.uploadOperations;
+            item.reservationOperationSource = 'GET';
+            item.reservationOperationCount = Array.isArray(reservationOperations) ? reservationOperations.length : null; save();
+          }
+        }
         processed(shot, image, family.setId, { reservation: true });
         check(typeof client.validateOperations === 'function' && typeof client.upload === 'function', 'Validated upload capability is unavailable.');
-        const operations = client.validateOperations(shot.attributes?.uploadOperations, image);
+        const operations = client.validateOperations(reservationOperations, image);
         item.state = 'UPLOADING'; save();
         for (const operation of operations) await client.upload(operation, image);
         item.state = 'COMMITTING'; save();

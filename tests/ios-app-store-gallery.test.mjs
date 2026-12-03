@@ -130,6 +130,8 @@ function mockApple(options = {}) {
       const result = structuredClone(shot);
       if (options.badReservationName) result.attributes.fileName = 'SOURCE';
       if (options.sparseReservationParents) delete result.relationships;
+      if (options.missingPostOperations) delete result.attributes.uploadOperations;
+      if (options.emptyPostOperations) result.attributes.uploadOperations = [];
       return json(result);
     }
     const shotMatch = path.match(/^\/v1\/appScreenshots\/([^/]+)$/);
@@ -142,7 +144,13 @@ function mockApple(options = {}) {
     if (init.method === 'GET' && shotMatch) {
       const shot = shots.get(shotMatch[1]); assert.ok(shot);
       // Before upload, GET is the explicit sparse-reservation parent check.
-      if (shot.attributes.assetDeliveryState.state === 'AWAITING_UPLOAD') return json(shot);
+      if (shot.attributes.assetDeliveryState.state === 'AWAITING_UPLOAD') {
+        const result = structuredClone(shot);
+        if (options.emptyAwaitingGetOperations) result.attributes.uploadOperations = [];
+        Object.assign(result.attributes, options.awaitingGetAttributes);
+        if (options.foreignAwaitingGetParent) result.relationships.appScreenshotSet.data.id = 'foreign-set';
+        return json(result);
+      }
       const count = (reads.get(shot.id) ?? 0) + 1; reads.set(shot.id, count);
       shot.attributes.assetDeliveryState = { state: options.failedPoll ? 'FAILED'
         : options.pending || count <= (options.transientPolls ?? 0) ? 'UPLOAD_COMPLETE' : 'COMPLETE' };
@@ -230,6 +238,52 @@ test('empty new version reserves two sets and ten files, exact bytes and whole-f
   const commits = mock.calls.filter(x => x.method === 'PATCH' && /^\/v1\/appScreenshots\//.test(x.path));
   assert.deepEqual(commits.map(x => x.body.attributes.sourceFileChecksum), images.map(x => x.md5));
   assert.equal(mock.calls.filter(x => x.method === 'PATCH' && x.path.includes('/relationships/')).length, 2);
+});
+
+test('sparse reservation parent verification preserves POST operations when GET returns none', async () => {
+  const mock = mockApple({ sparseReservationParents: true, emptyAwaitingGetOperations: true }), { plan, files } = await planWith(mock);
+  const receipt = await apply(mock, plan, files); assert.ok(receipt.completed);
+  assert.equal(mock.calls.filter(x => x.method === 'PUT').length, 20);
+  for (const family of receipt.families) for (const scene of family.scenes) {
+    assert.equal(scene.reservationOperationSource, 'POST'); assert.equal(scene.reservationOperationCount, 2);
+  }
+  const firstPut = mock.calls.findIndex(x => x.method === 'PUT');
+  assert.ok(mock.calls.slice(0, firstPut).some(x => x.method === 'GET' && x.path === '/v1/appScreenshots/created-shot-1'));
+  assert.ok(!JSON.stringify(receipt).includes('synthetic-private-upload-url')); assert.ok(!JSON.stringify(receipt).includes(mock.lease.token));
+});
+
+test('missing POST operations can use a verified nonempty GET fallback', async () => {
+  for (const options of [{ missingPostOperations: true }, { emptyPostOperations: true }]) {
+    const mock = mockApple(options), { plan, files } = await planWith(mock);
+    const receipt = await apply(mock, plan, files); assert.ok(receipt.completed);
+    for (const family of receipt.families) for (const scene of family.scenes) {
+      assert.equal(scene.reservationOperationSource, 'GET'); assert.equal(scene.reservationOperationCount, 2);
+    }
+  }
+});
+
+test('sparse parent GET must verify owner, filename, size and awaiting state before using POST operations', async () => {
+  for (const invalid of [{ foreignAwaitingGetParent: true }, { awaitingGetAttributes: { fileName: 'SOURCE' } },
+    { awaitingGetAttributes: { fileSize: 1 } }, { awaitingGetAttributes: { assetDeliveryState: { state: 'UPLOAD_COMPLETE' } } }]) {
+    const mock = mockApple({ sparseReservationParents: true, emptyAwaitingGetOperations: true, ...invalid }), { plan, files } = await planWith(mock);
+    await assert.rejects(apply(mock, plan, files), error => {
+      const scene = error.receipt.families[0].scenes[0];
+      assert.equal(scene.reservationOperationSource, 'POST'); assert.equal(scene.reservationOperationCount, 2); return true;
+    });
+    assert.equal(mock.calls.filter(x => x.method === 'PUT').length, 0);
+    assert.equal(mock.calls.filter(x => x.method === 'POST' && x.path === '/v1/appScreenshots').length, 1);
+  }
+});
+
+test('empty POST and GET operations fail without uploading or retrying the reservation', async () => {
+  const mock = mockApple({ sparseReservationParents: true, emptyPostOperations: true, emptyAwaitingGetOperations: true }), { plan, files } = await planWith(mock);
+  await assert.rejects(apply(mock, plan, files), error => {
+    const scene = error.receipt.families[0].scenes[0];
+    assert.equal(scene.reservationOperationSource, 'GET'); assert.equal(scene.reservationOperationCount, 0);
+    assert.equal(error.receipt.failure.automaticPostRetryAllowed, false); return /upload operations/.test(error.message);
+  });
+  assert.equal(mock.calls.filter(x => x.method === 'PUT').length, 0);
+  assert.equal(mock.calls.filter(x => x.method === 'POST' && x.path === '/v1/appScreenshots').length, 1);
 });
 
 test('unknown existing files, missing or foreign parents and duplicate matches fail without mutation', async () => {
