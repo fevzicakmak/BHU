@@ -39,16 +39,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ios-app-store-screenshots-${{ inputs.family }}-${{ inputs.view }}-${{ inputs.host }}
-  cancel-in-progress: false
-
 jobs:
   capture:
     name: ${{ matrix.family }} / ${{ matrix.view }}
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ${{ inputs.host == 'intel26' && 'macos-26-intel' || inputs.host == 'arm' && 'macos-15' || inputs.host == 'intel' && 'macos-15-intel' || 'macos-26' }}
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: 4
