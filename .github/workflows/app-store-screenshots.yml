@@ -38,7 +38,7 @@ jobs:
     name: ${{ matrix.family }} / ${{ matrix.view }}
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       max-parallel: 4

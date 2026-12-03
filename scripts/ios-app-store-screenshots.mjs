@@ -29,6 +29,9 @@ const SCENES = {
 };
 const ACCEPTED = { iPhone: [[1179, 2556], [1206, 2622]], iPad: [[2064, 2752], [2048, 2732]] };
 const GALLERY_TARGET = { iPhone: [1206, 2622], iPad: [2064, 2752] };
+// First boot of the hosted iOS 26.5 runtime can spend over five minutes in
+// Apple's Data Migration. This changes readiness time only, never acceptance.
+const CAPTURE_BUDGET = { simulatorBootSeconds: 900, harnessSeconds: 1500, watchdogMilliseconds: 1_800_000 };
 const PREFERRED = {
   iPhone: ['iPhone 18 Pro', 'iPhone 17 Pro', 'iPhone 16 Pro', 'iPhone 15 Pro', 'iPhone 14 Pro', 'iPhone 17', 'iPhone 16', 'iPhone 15'],
   iPad: ['iPad Pro 13-inch (M5)', 'iPad Pro 13-inch (M4)', 'iPad Pro (12.9-inch) (6th generation)', 'iPad Air 13-inch (M3)', 'iPad Air 13-inch (M2)'],
@@ -447,6 +450,7 @@ function prepareHarness(family, view = 'accounts') {
   source = replaceOnce(source, 'import argparse\n', 'import argparse\nimport hashlib\n');
   source = replaceOnce(source, 'ROOT = Path(__file__).resolve().parents[1]', `ROOT = Path(${JSON.stringify(ROOT)})`);
   source = replaceOnce(source, "ARTIFACTS = ROOT / 'test-artifacts'", `ARTIFACTS = Path(${JSON.stringify(join(OUTPUT, 'raw', outputFamily))})`);
+  source = replaceOnce(source, "        command(['xcrun', 'simctl', 'bootstatus', device, '-b'], limit=300,\n", `        metadata['captureEnvironmentBudgets'] = {'simulatorBootSeconds': ${CAPTURE_BUDGET.simulatorBootSeconds}, 'harnessSeconds': ${CAPTURE_BUDGET.harnessSeconds}}\n        command(['xcrun', 'simctl', 'bootstatus', device, '-b'], limit=${CAPTURE_BUDGET.simulatorBootSeconds},\n`);
   source = replaceOnce(source, '        if not candidates:\n',
     `        preferred = ${JSON.stringify(PREFERRED[family])}\n        candidates = sorted([(runtime, item) for runtime, item in candidates if item.get('name') in preferred], key=lambda item: preferred.index(item[1]['name']))\n        if not candidates:\n`);
   const start = source.indexOf('        fixture = {');
@@ -509,12 +513,27 @@ with Image.open(destination) as exported:
 print(json.dumps({'width':size[0],'height':size[1],'mode':'RGB','opaque':True,'sourcePixelsPreserved':True,'rgbPixelSHA256':expected}))
 `;
 
+const CHECK_NATIVE_HARNESS = String.raw`
+import ast,sys
+source=sys.stdin.read();tree=ast.parse(source)
+boot_calls=[node for node in ast.walk(tree) if isinstance(node,ast.Call) and isinstance(node.func,ast.Name) and node.func.id=='command' and node.args and isinstance(node.args[0],ast.List) and [getattr(item,'value',None) for item in node.args[0].elts[:3]]==['xcrun','simctl','bootstatus']]
+assert len(boot_calls)==1
+assert next(keyword.value.value for keyword in boot_calls[0].keywords if keyword.arg=='limit')==int(sys.argv[1])
+assert "for attempt in (1, 2):" in source
+assert "NATIVE_READ.search(output)" in source and "returned_fixture" in source
+assert "safe_area_layout(output," in source and "'safeAreaLayoutVerified': True" in source
+assert "'contentPaintDetected': True" not in source and "record['contentPaintDetected'] = True" in source
+assert "state_file.read_bytes() != raw.encode('utf-8')" in source
+assert "record['snapshotSHA256Before']" in source and "record['snapshotSHA256After']" in source
+compile(source,'native-screenshot-harness','exec')
+`;
+
 function main() {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--check') {
     const samples = Object.fromEntries(Object.keys(PREFERRED).map(family => [family, fixture(family)]));
     if (JSON.stringify(Core.totals(samples.iPhone.transactions)) !== JSON.stringify(Core.totals(samples.iPad.transactions))) throw new Error('Family fixtures must preserve the same income, expense and balance totals.');
-    for (const family of Object.keys(PREFERRED)) for (const view of VIEWS) command('python3', ['-c', 'import sys; compile(sys.stdin.read(), "native-screenshot-harness", "exec")'], { input: prepareHarness(family, view), stdio: ['pipe', 'inherit', 'inherit'] });
+    for (const family of Object.keys(PREFERRED)) for (const view of VIEWS) command('python3', ['-c', CHECK_NATIVE_HARNESS, String(CAPTURE_BUDGET.simulatorBootSeconds)], { input: prepareHarness(family, view), stdio: ['pipe', 'inherit', 'inherit'] });
     command('python3', ['-c', CHECK_IAP_HARNESS, ROOT, process.execPath], { input: prepareHarness('iPad', 'iap'), stdio: ['pipe', 'inherit', 'inherit'] });
     for (const view of GALLERY_VIEWS) {
       command('python3', ['-c', CHECK_GALLERY_HARNESS, ROOT, process.execPath, view], { input: prepareHarness('iPhone', view), stdio: ['pipe', 'inherit', 'inherit'] });
@@ -548,7 +567,7 @@ function main() {
   try {
     const harness = join(temporary, 'capture.py');
     writeFileSync(harness, prepareHarness(family, view), { mode: 0o600 });
-    command('python3', [harness, app, BUNDLE, '--device-family', family, '--timeout', '900']);
+    command('python3', [harness, app, BUNDLE, '--device-family', family, '--timeout', String(CAPTURE_BUDGET.harnessSeconds)], { timeout: CAPTURE_BUDGET.watchdogMilliseconds });
     const evidence = JSON.parse(readFileSync(join(raw, 'native-ios-startup.json'), 'utf8'));
     if (evidence.bundleId !== BUNDLE || evidence.deviceFamily !== family || evidence.launches?.length !== 2 || evidence.launches.some(item => !item.nativeRead || !item.fixtureReturnedToJS || !item.contentPaintDetected || !item.safeAreaLayoutVerified || !item.snapshotUnchanged || !/^[a-f0-9]{64}$/.test(item.snapshotSHA256Before || '') || item.snapshotSHA256Before !== item.snapshotSHA256After)) throw new Error('Required native screenshot proof is incomplete.');
     if (view === 'iap' && (!evidence.captureAutomation?.testCopyOnly || evidence.captureAutomation.purchaseOrRestoreTriggered !== false || evidence.launches.some(item => item.captureUI?.ready !== true))) throw new Error('Actual native IAP UI capture proof is incomplete.');
@@ -562,6 +581,7 @@ function main() {
     if (GALLERY_VIEWS.includes(view) && (pixels.width !== GALLERY_TARGET[family][0] || pixels.height !== GALLERY_TARGET[family][1])) throw new Error('Gallery screenshots must match the approved account-image display dimensions; select a matching simulator, never resize.');
     const report = { bundleId: BUNDLE, sourceCommit: process.env.GITHUB_SHA || null, nativeSimulator: true, simulatorModel: evidence.deviceType,
       sdk: evidence.activeSDK, runtime: evidence.runtime, family, view, buildConfiguration: 'Debug', productionSourceModified: false,
+      captureEnvironmentBudgets: evidence.captureEnvironmentBudgets,
       productionSourceSHA256Before: productionBefore, productionSourceSHA256After: productionAfter,
       disposableCopyAutomation: view === 'accounts' ? null : evidence.captureAutomation,
       syntheticSampleOnly: true, freeRootAccounts: data.kasalar.filter(account => account.parentId === null).length,
