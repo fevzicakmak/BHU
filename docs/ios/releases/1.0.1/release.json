@@ -1,0 +1,55 @@
+{
+  "version": "1.0.1",
+  "build": "6.1",
+  "locale": "tr",
+  "bundleIdentifier": "com.fevzicakmak.bhu",
+  "appAppleId": "6835483226",
+  "scope": "store-listing-refresh",
+  "status": "prepared-not-submitted",
+  "metadataFile": "metadata.tr.json",
+  "whatsNewFile": "whatsNew.txt",
+  "reviewNotesFile": "review-notes.en.txt",
+  "freeRootAccounts": 1,
+  "freeDescendantAccounts": true,
+  "inAppPurchase": {
+    "unchanged": true,
+    "productId": "com.fevzicakmak.bhu.multipleaccounts",
+    "type": "NON_CONSUMABLE",
+    "permanentAdditionalRootAccounts": true,
+    "subscription": false,
+    "priceChangeRequested": false,
+    "recordedTurkishPrice": {
+      "amount": "149.99",
+      "currency": "TRY"
+    }
+  },
+  "galleryOrder": [
+    "list",
+    "entry",
+    "accounts",
+    "stats",
+    "settings"
+  ],
+  "gallery": [
+    {
+      "id": "list",
+      "screen": "İşlem listesi ve gelir/gider/bakiye toplamları"
+    },
+    {
+      "id": "entry",
+      "screen": "İşlem ekleme formu ve geçmiş kayıtlardan öneriler"
+    },
+    {
+      "id": "accounts",
+      "screen": "Ana ve alt hesap ağacı"
+    },
+    {
+      "id": "stats",
+      "screen": "Mevcut istatistik ekranı"
+    },
+    {
+      "id": "settings",
+      "screen": "Ayarlar ve yedekleme"
+    }
+  ]
+}

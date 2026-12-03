@@ -1,0 +1,1 @@
+Mağaza sayfası; uygulama adı, açıklamalar ve ekran görüntüleriyle yenilendi. Ana işleyiş ve Çoklu Hesap satın alma modeli korundu.

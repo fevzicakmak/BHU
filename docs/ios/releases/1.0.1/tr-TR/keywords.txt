@@ -1,0 +1,1 @@
+bütçe,kasa,cari,işlem,kayıt,kaydet,takip,masraf,defter,yedek,makbuz,çevrimdışı

@@ -1,0 +1,18 @@
+BHU ile harcamalarınızı ve gelirlerinizi kaydedin; hesaplarınızın gelir, gider ve bakiye toplamlarını tek yerde görün. Ana ve alt hesaplarla kişisel giderlerinizi veya işletmenizin kasasını düzenleyin.
+
+HESAPLARINIZI DÜZENLEYİN
+Bir ana hesap oluşturun ve ihtiyaç duyduğunuz alt hesapları ekleyin. Hesap ağacını sürükleyerek veya dokunarak düzenleyin.
+
+GELİR VE GİDERLERİNİZİ KAYDEDİN
+İşlemlerinizi tarih, tutar, cari ve açıklama bilgileriyle kaydedin. Geçmiş kayıtlarınıza dayanan cari ve açıklama önerileriyle veri girişini hızlandırın. Kayıtlarınızı düzenleyin, filtreleyin ve işlemlerinize belge veya fotoğraf ekleyin.
+
+TOPLAMLARI BİRLİKTE GÖRÜN
+Gelir, gider ve bakiye toplamlarıyla hesaplarınızın durumunu izleyin.
+
+VERİLERİNİZİ YEDEKLEYİN
+Kayıtlarınızı JSON dosyası olarak dışa aktarın ve doğrulayarak geri yükleyin. iOS uygulaması verilerinizi cihazda saklar ve çevrimdışı çalışır. Cihazlar arasında uygulamaya ait otomatik eşitleme yoktur.
+
+ÜCRETSİZ KULLANIM VE ÇOKLU HESAP
+Bir ana hesap ve bu ana hesabın alt hesapları ücretsizdir. Ek ana hesaplar için tek seferlik Çoklu Hesap satın alımı gerekir; alt hesaplar için ayrıca ücret alınmaz. Satın alım kalıcıdır, abonelik değildir. Satın alımları uygulamadaki “Satın alımları geri yükle” seçeneğiyle yeniden doğrulayabilirsiniz.
+
+Verilerinizi düzenli olarak yedekleyin. Yedek dosyanız finansal kayıtlarınızı ve ekli belgelerinizi içerir; paylaşacağınız konumu ve alıcıyı siz seçersiniz.

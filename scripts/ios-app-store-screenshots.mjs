@@ -14,13 +14,171 @@ const Core = require('../core.js');
 const BUNDLE = 'com.fevzicakmak.bhu';
 const SPEC = 'https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/';
 const OUTPUT = join(ROOT, 'test-artifacts', 'app-store-screenshot-candidates');
-const VIEWS = ['accounts', 'iap'];
-const PRODUCTION_FILES = ['app.js', 'core.js', 'styles.css'];
+const GALLERY_VIEWS = ['list', 'entry', 'stats', 'settings'];
+const VIEWS = ['accounts', ...GALLERY_VIEWS, 'iap'];
+// build-web.mjs intentionally adds the local Capacitor SDK tag to index.html.
+// Hash that source before/after too, but compare unchanged compiled assets here.
+const PRODUCTION_FILES = ['app.js', 'core.js', 'styles.css', 'native.js', 'autocomplete.js', 'suggestions.js', 'drag.js'];
+const SCENES = {
+  accounts: { file: '01-hesaplar.png', scope: 'Account tree and income/expense/balance summary', actions: [] },
+  list: { file: '01-gelir-gider.png', scope: 'Actual transaction list, search and fictional income/expense entries', actions: ['tab-list'] },
+  entry: { file: '02-gider-kaydi.png', scope: 'Actual unsaved expense form and suggestions from fictional previous entries', actions: ['tab-add', 'select-expense', 'input-draft-amount', 'input-draft-date', 'input-draft-customer'] },
+  stats: { file: '04-istatistik.png', scope: 'Actual account statistics for eight fictional transactions', actions: ['tab-stats'] },
+  settings: { file: '05-yedekleme.png', scope: 'Actual on-device storage notice and backup settings; no backup action invoked', actions: ['open-settings'] },
+  iap: { file: '02-coklu-hesap.png', scope: 'Actual multi-account feature offer and restore control with real Apple status', actions: ['open-settings', 'open-multi-account'] },
+};
 const ACCEPTED = { iPhone: [[1179, 2556], [1206, 2622]], iPad: [[2064, 2752], [2048, 2732]] };
+const GALLERY_TARGET = { iPhone: [1206, 2622], iPad: [2064, 2752] };
 const PREFERRED = {
   iPhone: ['iPhone 18 Pro', 'iPhone 17 Pro', 'iPhone 16 Pro', 'iPhone 15 Pro', 'iPhone 14 Pro', 'iPhone 17', 'iPhone 16', 'iPhone 15'],
   iPad: ['iPad Pro 13-inch (M5)', 'iPad Pro 13-inch (M4)', 'iPad Pro (12.9-inch) (6th generation)', 'iPad Air 13-inch (M3)', 'iPad Air 13-inch (M2)'],
 };
+
+// The production app supplies every label, suggestion and layout. Only real
+// navigation and unsaved draft input events are automated in a disposable copy.
+function galleryAutomation(view) {
+  if (!GALLERY_VIEWS.includes(view)) throw new Error('Unsupported gallery scene.');
+  return String.raw`
+;(() => {
+  const view = ${JSON.stringify(view)};
+  let started = false;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const emit = report => console.log('BHU_CAPTURE_UI ' + JSON.stringify(report));
+  const click = selector => {
+    const element = document.querySelector(selector);
+    if (!element || element.disabled) throw new Error('CAPTURE_ACTION_MISSING:' + selector);
+    element.click();
+  };
+  const input = (id, value) => {
+    const element = document.getElementById(id);
+    if (!element || element.disabled || element.readOnly) throw new Error('CAPTURE_INPUT_MISSING:' + id);
+    element.value = value;
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const geometry = element => {
+    const r = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    return { bounds: [r.top, r.right, r.bottom, r.left].map(value => Math.round(value * 100) / 100),
+      visible: r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' && !!hit && (element === hit || element.contains(hit)) };
+  };
+  const attempt = async () => {
+    if (started || document.readyState !== 'complete' || document.querySelector('#app-loading') || document.querySelector('#app[inert]')) return;
+    started = true;
+    try {
+      if (view === 'settings') click('header [data-action="open-settings"]');
+      else click('.nav-item[data-tab="' + (view === 'entry' ? 'add' : view) + '"]');
+      if (view === 'entry') {
+        click('[data-form-type="expense"]');
+        input('form-amount', '2.250,00');
+        input('form-date', '2026-11-24');
+        // The production input listener opens its real suggestions. No focus()
+        // or keyboard suppression is needed; the unsaved draft never commits.
+        input('form-customer', 'Örnek T');
+      }
+      for (let sample = 0; sample < 12; sample++) {
+        await frame();
+        let controls, content;
+        if (view === 'list') {
+          controls = { search: document.querySelector('#search-input'), count: document.querySelector('.result-count'),
+            expense: document.querySelector('[data-tx-id="demo-tx-8"]'), income: document.querySelector('[data-tx-id="demo-tx-7"]') };
+          content = { transactions: document.querySelectorAll('.tx-row[data-tx-id]').length,
+            result: controls.count?.textContent.trim(),
+            income: controls.income?.querySelector('.tx-amount')?.textContent.trim(),
+            expense: controls.expense?.querySelector('.tx-amount')?.textContent.trim() };
+        } else if (view === 'entry') {
+          controls = { expense: document.querySelector('[data-form-type="expense"]'), amount: document.querySelector('#form-amount'),
+            customer: document.querySelector('#form-customer'), popup: document.querySelector('.autocomplete-popup'),
+            option: document.querySelector('#form-customer-autocomplete-list [role="option"]') };
+          content = { expenseSelected: controls.expense?.getAttribute('aria-pressed') === 'true', amount: controls.amount?.value,
+            date: document.querySelector('#form-date')?.value, customer: controls.customer?.value,
+            expanded: controls.customer?.getAttribute('aria-expanded') === 'true',
+            suggestion: controls.option?.querySelector('.autocomplete-value')?.textContent.trim(),
+            suggestions: document.querySelectorAll('#form-customer-autocomplete-list [role="option"]').length };
+        } else if (view === 'stats') {
+          const lines = [...document.querySelectorAll('.stats-line')];
+          controls = { title: document.querySelector('#tab-content .section-title'),
+            ...Object.fromEntries(lines.map((element, index) => ['line' + index, element])) };
+          content = { title: controls.title?.textContent.trim(), lines: lines.length,
+            counts: lines.slice(0, 3).map(element => element.textContent.trim()) };
+        } else {
+          const modal = document.querySelector('.modal');
+          controls = { title: modal?.querySelector('#modal-title'), close: modal?.querySelector('[data-action="close-modal"]'),
+            storage: modal?.querySelector('.storage-info'), export: modal?.querySelector('[data-action="export-data"]'),
+            import: modal?.querySelector('[data-action="native-import"]') };
+          content = { title: controls.title?.textContent.trim(), nativeStorage: controls.storage?.querySelector('strong')?.textContent.trim(),
+            export: controls.export?.querySelector('strong')?.textContent.trim(), import: controls.import?.querySelector('strong')?.textContent.trim(),
+            dialog: modal?.getAttribute('role') === 'dialog' && modal?.getAttribute('aria-labelledby') === 'modal-title' };
+        }
+        if (Object.values(controls).some(element => !element)) throw new Error('ACTUAL_SCENE_CONTROL_MISSING');
+        const measurements = Object.fromEntries(Object.entries(controls).map(([key, element]) => [key, geometry(element)]));
+        emit({ view, ready: true, tab: document.querySelector('.nav-item.active')?.dataset.tab,
+          modalOpen: !!document.querySelector('.modal'), content,
+          visible: Object.fromEntries(Object.entries(measurements).map(([key, value]) => [key, value.visible])),
+          bounds: Object.fromEntries(Object.entries(measurements).map(([key, value]) => [key, value.bounds])) });
+        await pause(400);
+      }
+    } catch (error) { emit({ view, ready: false, error: String(error.message) }); }
+  };
+  document.addEventListener('kasa:render', attempt);
+  const timer = setInterval(() => { if (started) clearInterval(timer); else attempt(); }, 200);
+  attempt();
+})();
+`;
+}
+
+const GALLERY_PYTHON_GATE = String.raw`
+def capture_gallery_ui(output, layout, view):
+    forbidden = r'To Native\s*->\s+(?:KasaPurchases\s+(?:purchase|restore)|KasaStorage\s+write|KasaDocuments\s+\w+)\b'
+    if re.search(forbidden, output, re.IGNORECASE):
+        raise RuntimeError('A write, purchase, restoration or document action was invoked during read-only gallery capture.')
+    required = {
+        'list': {'search', 'count', 'expense', 'income'},
+        'entry': {'expense', 'amount', 'customer', 'popup', 'option'},
+        'stats': {'title', *(f'line{n}' for n in range(7))},
+        'settings': {'title', 'close', 'storage', 'export', 'import'},
+    }
+    expected = {
+        'list': {'transactions': 8, 'result': '8 işlem listeleniyor', 'income': '+₺38.600,00', 'expense': '−₺1.900,00'},
+        'entry': {'expenseSelected': True, 'amount': '2.250,00', 'date': '2026-11-24', 'customer': 'Örnek T', 'expanded': True, 'suggestion': 'Örnek Tedarikçi', 'suggestions': 1},
+        'stats': {'title': 'Hesap istatistikleri', 'lines': 7, 'counts': ['Toplam işlem8', 'Gelir işlemi4', 'Gider işlemi4']},
+        'settings': {'title': 'Ayarlar ve yedekleme', 'nativeStorage': 'Veriler bu cihazda saklanır', 'export': 'Yedeği paylaş / Dosyalara kaydet', 'import': 'Dosyalardan yedek yükle', 'dialog': True},
+    }
+    if view not in required:
+        raise RuntimeError('Unsupported actual gallery scene.')
+    reports = []
+    for line in output.splitlines():
+        if 'BHU_CAPTURE_UI ' in line:
+            try:
+                report, _ = json.JSONDecoder().raw_decode(line.split('BHU_CAPTURE_UI ', 1)[1])
+                if report.get('view') == view and report.get('ready') is True:
+                    reports.append(report)
+            except (ValueError, TypeError, AttributeError):
+                continue
+    if len(reports) < 2:
+        raise RuntimeError('Waiting for two settled actual gallery measurements: '+view)
+    previous = None
+    for report in reports[-2:]:
+        if set(report.get('bounds', {})) != required[view] or set(report.get('visible', {})) != required[view]:
+            raise RuntimeError('Actual gallery scene geometry is incomplete: '+view)
+        if not all(value is True for value in report['visible'].values()):
+            raise RuntimeError('An actual gallery scene control is hidden or occluded: '+view)
+        if report.get('content') != expected[view] or report.get('tab') != ('add' if view == 'entry' else 'network' if view == 'settings' else view) or report.get('modalOpen') is not (view == 'settings'):
+            raise RuntimeError('Actual production scene does not show the expected fictional data: '+view)
+        safe = layout['safe']
+        for name, rect in report['bounds'].items():
+            if not isinstance(rect, list) or len(rect) != 4 or any(isinstance(n, bool) or not isinstance(n, (int,float)) or not math.isfinite(n) for n in rect):
+                raise RuntimeError('Actual gallery scene contains invalid geometry.')
+            top,right,bottom,left = rect
+            if not (bottom > top and right > left and top >= safe['top']-2 and left >= safe['left']-2 and bottom <= safe['bottom']+2 and right <= safe['right']+2):
+                raise RuntimeError('Actual gallery control exceeds the native UIKit safe area: '+name)
+            if previous and any(abs(n-before)>1 for n,before in zip(rect, previous['bounds'][name])):
+                raise RuntimeError('Waiting for stable actual gallery geometry: '+view)
+        previous = report
+    return {**reports[-1], 'readOnlyBridgeCallsVerified': True}
+
+`;
 
 // This runs only in a disposable simulator app copy. It exercises production
 // event handlers; it never changes UI text, StoreKit responses or entitlements.
@@ -160,7 +318,7 @@ for name,text in failures:
 start=source.index('        source_names = ')
 end=source.index("        command(['codesign', '--force', '--deep'",start)
 injection=textwrap.dedent(source[start:end])
-names=['app.js','core.js','styles.css']
+names=['app.js','core.js','styles.css','native.js','autocomplete.js','suggestions.js','drag.js']
 before={name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in names}
 with tempfile.TemporaryDirectory(prefix='bhu-iap-harness-check-') as folder:
     test_app=Path(folder)/'App.app';public=test_app/'public';public.mkdir(parents=True)
@@ -182,8 +340,69 @@ assert before=={name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for na
 print('PASS generated IAP gate: actual native status accepted; unsafe/hidden/buy/restore rejected; appended full app.js passes node --check; symlink target and production source unchanged.')
 `;
 
+const CHECK_GALLERY_HARNESS = String.raw`
+import ast,copy,hashlib,json,math,re,shutil,subprocess,sys,tempfile,textwrap
+from pathlib import Path
+source=sys.stdin.read(); ROOT=Path(sys.argv[1]); node=sys.argv[2]; view=sys.argv[3]
+tree=ast.parse(source)
+gate=next(item for item in tree.body if isinstance(item,ast.FunctionDef) and item.name=='capture_gallery_ui')
+namespace={'json':json,'math':math,'re':re}
+exec(compile(ast.Module(body=[gate],type_ignores=[]),'generated-gallery-gate','exec'),namespace)
+check=namespace['capture_gallery_ui']
+keys={'list':['search','count','expense','income'],'entry':['expense','amount','customer','popup','option'],'stats':['title',*(f'line{n}' for n in range(7))],'settings':['title','close','storage','export','import']}[view]
+content={
+ 'list':{'transactions':8,'result':'8 işlem listeleniyor','income':'+₺38.600,00','expense':'−₺1.900,00'},
+ 'entry':{'expenseSelected':True,'amount':'2.250,00','date':'2026-11-24','customer':'Örnek T','expanded':True,'suggestion':'Örnek Tedarikçi','suggestions':1},
+ 'stats':{'title':'Hesap istatistikleri','lines':7,'counts':['Toplam işlem8','Gelir işlemi4','Gider işlemi4']},
+ 'settings':{'title':'Ayarlar ve yedekleme','nativeStorage':'Veriler bu cihazda saklanır','export':'Yedeği paylaş / Dosyalara kaydet','import':'Dosyalardan yedek yükle','dialog':True},
+}[view]
+report={'view':view,'ready':True,'tab':'add' if view=='entry' else 'network' if view=='settings' else view,'modalOpen':view=='settings','content':content,'visible':{key:True for key in keys},'bounds':{key:[200,380,240,20] for key in keys}}
+layout={'safe':{'top':62,'right':402,'bottom':840,'left':0}}
+def log(a,b=None,native='To Native -> KasaStorage read 123'):
+ return native+chr(10)+'BHU_CAPTURE_UI '+json.dumps(a)+chr(10)+'BHU_CAPTURE_UI '+json.dumps(b or a)
+assert check(log(report),layout,view)['readOnlyBridgeCallsVerified'] is True
+failures=[]
+bad=copy.deepcopy(report);bad['bounds'][keys[0]][2]=841+2;failures.append(('unsafe control',log(bad)))
+bad=copy.deepcopy(report);bad['visible'][keys[-1]]=False;failures.append(('occluded control',log(bad)))
+bad=copy.deepcopy(report);bad['bounds'][keys[0]][0]=float('nan');failures.append(('invalid geometry',log(bad)))
+bad=copy.deepcopy(report);bad['bounds'][keys[0]][0]=True;failures.append(('boolean geometry',log(bad)))
+bad=copy.deepcopy(report);del bad['bounds'][keys[0]];failures.append(('missing control',log(bad)))
+bad=copy.deepcopy(report);bad['content']={};failures.append(('wrong content',log(bad)))
+bad=copy.deepcopy(report);bad['modalOpen']=not report['modalOpen'];failures.append(('wrong modal',log(bad)))
+bad=copy.deepcopy(report);bad['tab']='unrelated';failures.append(('wrong tab',log(bad)))
+bad=copy.deepcopy(report);bad['bounds'][keys[0]][0]+=2;failures.append(('unstable geometry',log(report,bad)))
+bad=copy.deepcopy(report);bad['ready']=False;failures.append(('only one ready sample',log(report,bad)))
+for method in ['KasaPurchases purchase','KasaPurchases restore','KasaStorage write','KasaDocuments exportBackup','KasaDocuments importBackup','KasaDocuments printReport']:
+ failures.append((method+' invoked',log(report,native='To Native -> '+method+' 456')))
+for name,output in failures:
+ try:check(output,layout,view)
+ except RuntimeError:pass
+ else:raise SystemExit('Generated gallery gate accepted '+name)
+start=source.index('        source_names = ');end=source.index("        command(['codesign', '--force', '--deep'",start)
+injection=textwrap.dedent(source[start:end]); names=['app.js','core.js','styles.css','native.js','autocomplete.js','suggestions.js','drag.js']
+before={name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in names}
+with tempfile.TemporaryDirectory(prefix='bhu-gallery-harness-check-') as folder:
+ test_app=Path(folder)/'App.app'; public=test_app/'public';public.mkdir(parents=True)
+ for name in names:shutil.copy2(ROOT/name,public/name)
+ metadata={};scope={'ROOT':ROOT,'test_app':test_app,'metadata':metadata,'hashlib':hashlib}
+ exec(compile(injection,'generated-gallery-copy-injection','exec'),scope)
+ actual=(public/'app.js').read_bytes();original=(ROOT/'app.js').read_bytes()
+ assert actual.startswith(original+bytes([10])), 'Automation must append an actual newline.'
+ subprocess.run([node,'--check',str(public/'app.js')],check=True)
+ assert metadata['captureAutomation']['compiledSourceSHA256BeforeAutomation']==before
+ assert metadata['captureAutomation']['view']==view and metadata['captureAutomation']['persistentWriteOrDocumentActionTriggered'] is False
+ outside=Path(folder)/'outside-app.js';outside.write_bytes(original)
+ (public/'app.js').unlink();(public/'app.js').symlink_to(outside)
+ try:exec(compile(injection,'generated-gallery-symlink-guard','exec'),scope)
+ except RuntimeError:pass
+ else:raise SystemExit('Disposable gallery injection followed a symlink.')
+ assert outside.read_bytes()==original
+assert before=={name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in names}
+print('PASS '+view+': generated scene gate rejects hidden/unsafe/unstable/wrong UI and writes/document/purchase calls; full app.js syntax, symlink guard and unchanged source verified.')
+`;
+
 function productionDigests() {
-  return Object.fromEntries(PRODUCTION_FILES.map(name => [name, createHash('sha256').update(readFileSync(join(ROOT, name))).digest('hex')]));
+  return Object.fromEntries([...PRODUCTION_FILES, 'index.html'].map(name => [name, createHash('sha256').update(readFileSync(join(ROOT, name))).digest('hex')]));
 }
 
 function fixture(family) {
@@ -223,8 +442,9 @@ function replaceOnce(text, before, after) {
 
 function prepareHarness(family, view = 'accounts') {
   if (!VIEWS.includes(view)) throw new Error('Unsupported screenshot view.');
-  const outputFamily = view === 'iap' ? `${family}-iap` : family;
+  const outputFamily = view === 'accounts' ? family : `${family}-${view}`;
   let source = readFileSync(join(ROOT, 'scripts', 'smoke-ios.py'), 'utf8');
+  source = replaceOnce(source, 'import argparse\n', 'import argparse\nimport hashlib\n');
   source = replaceOnce(source, 'ROOT = Path(__file__).resolve().parents[1]', `ROOT = Path(${JSON.stringify(ROOT)})`);
   source = replaceOnce(source, "ARTIFACTS = ROOT / 'test-artifacts'", `ARTIFACTS = Path(${JSON.stringify(join(OUTPUT, 'raw', outputFamily))})`);
   source = replaceOnce(source, '        if not candidates:\n',
@@ -238,18 +458,22 @@ function prepareHarness(family, view = 'accounts') {
   source = source.slice(0, start) + seed + source.slice(end);
   source = replaceOnce(source, "        run('install', device, str(test_app), limit=120, stage='Install signed simulator test copy')",
     "        run('status_bar', device, 'override', '--time', '9:41', '--dataNetwork', 'wifi', '--wifiMode', 'active', '--wifiBars', '3', '--batteryState', 'charged', '--batteryLevel', '100', stage='Set screenshot status bar')\n        run('install', device, str(test_app), limit=120, stage='Install signed simulator test copy')");
-  if (view === 'iap') {
-    source = replaceOnce(source, 'import argparse\n', 'import argparse\nimport hashlib\n');
-    source = replaceOnce(source, '\ndef main():\n', '\n' + IAP_PYTHON_GATE + '\ndef main():\n');
+  source = replaceOnce(source, "            if state_file.read_text(encoding='utf-8') != raw:\n                raise RuntimeError('Launching unexpectedly replaced the seeded native snapshot.')", "            if state_file.read_bytes() != raw.encode('utf-8'):\n                raise RuntimeError('Launching unexpectedly replaced the seeded native snapshot.')");
+  source = replaceOnce(source, "            record['snapshotUnchanged'] = True", "            record['snapshotUnchanged'] = True\n            record['snapshotSHA256Before'] = hashlib.sha256(raw.encode('utf-8')).hexdigest()\n            record['snapshotSHA256After'] = hashlib.sha256(state_file.read_bytes()).hexdigest()");
+  if (view !== 'accounts') {
+    const automation = view === 'iap' ? IAP_AUTOMATION : galleryAutomation(view);
+    const gateCall = view === 'iap' ? 'capture_iap_ui' : 'capture_gallery_ui';
+    const gateArguments = view === 'iap' ? '' : `, ${JSON.stringify(view)}`;
+    source = replaceOnce(source, '\ndef main():\n', '\n' + (view === 'iap' ? IAP_PYTHON_GATE : GALLERY_PYTHON_GATE) + '\ndef main():\n');
     const beforeSign = "        command(['codesign', '--force', '--deep', '--sign', '-', '--timestamp=none', str(test_app)], limit=45)";
-    const injection = `        source_names = ${JSON.stringify(PRODUCTION_FILES)}\n        source_hashes = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_names}\n        for name in source_names:\n            resource = test_app / 'public' / name\n            if (test_app / 'public').is_symlink() or resource.is_symlink() or not resource.resolve(strict=True).is_relative_to(test_app.resolve()):\n                raise RuntimeError('Simulator-copy resource escapes the disposable application; refusing to modify it.')\n        compiled_hashes = {name: hashlib.sha256((test_app / 'public' / name).read_bytes()).hexdigest() for name in source_names}\n        if source_hashes != compiled_hashes:\n            raise RuntimeError('Compiled simulator resources do not match unchanged production source.')\n        automation = ${JSON.stringify(IAP_AUTOMATION)}\n        with (test_app / 'public' / 'app.js').open('a', encoding='utf-8') as target:\n            target.write('\\n' + automation + '\\n')\n        metadata['captureAutomation'] = {'view': 'iap', 'testCopyOnly': True, 'actions': ['open-settings', 'open-multi-account'], 'purchaseOrRestoreTriggered': False, 'productionSourceSHA256': source_hashes, 'compiledSourceSHA256BeforeAutomation': compiled_hashes, 'disposableAppJSSHA256AfterAutomation': hashlib.sha256((test_app / 'public' / 'app.js').read_bytes()).hexdigest()}\n`;
+    const injection = `        source_names = ${JSON.stringify(PRODUCTION_FILES)}\n        source_hashes = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in source_names}\n        for name in source_names:\n            resource = test_app / 'public' / name\n            if (test_app / 'public').is_symlink() or resource.is_symlink() or not resource.resolve(strict=True).is_relative_to(test_app.resolve()):\n                raise RuntimeError('Simulator-copy resource escapes the disposable application; refusing to modify it.')\n        compiled_hashes = {name: hashlib.sha256((test_app / 'public' / name).read_bytes()).hexdigest() for name in source_names}\n        if source_hashes != compiled_hashes:\n            raise RuntimeError('Compiled simulator resources do not match unchanged production source.')\n        automation = ${JSON.stringify(automation)}\n        with (test_app / 'public' / 'app.js').open('a', encoding='utf-8') as target:\n            target.write('\\n' + automation + '\\n')\n        metadata['captureAutomation'] = {'view': ${JSON.stringify(view)}, 'testCopyOnly': True, 'actions': ${JSON.stringify(SCENES[view].actions)}, 'purchaseOrRestoreTriggered': False, 'persistentWriteOrDocumentActionTriggered': False, 'productionSourceSHA256': source_hashes, 'compiledSourceSHA256BeforeAutomation': compiled_hashes, 'disposableAppJSSHA256AfterAutomation': hashlib.sha256((test_app / 'public' / 'app.js').read_bytes()).hexdigest()}\n`;
     source = replaceOnce(source, beforeSign, injection + beforeSign);
-    source = replaceOnce(source, "                        safe_area_layout(output, metadata['deviceType'])\n", "                        layout_before_capture = safe_area_layout(output, metadata['deviceType'])\n                        capture_iap_ui(output, layout_before_capture)\n");
+    source = replaceOnce(source, "                        safe_area_layout(output, metadata['deviceType'])\n", `                        layout_before_capture = safe_area_layout(output, metadata['deviceType'])\n                        ${gateCall}(output, layout_before_capture${gateArguments})\n`);
     const record = "                            record.update({'safeAreaLayoutVerified': True, 'safeAreaLayout': layout})";
-    source = replaceOnce(source, record, record + "\n                            record['captureUI'] = capture_iap_ui(log_path.read_text(encoding='utf-8', errors='replace'), layout)");
+    source = replaceOnce(source, record, record + `\n                            record['captureUI'] = ${gateCall}(log_path.read_text(encoding='utf-8', errors='replace'), layout${gateArguments})`);
   }
   // The existing native read, unchanged file, two cold launches, paint and safe-area checks stay mandatory.
-  for (const gate of ['for attempt in (1, 2):', "'safeAreaLayoutVerified': True", 'NATIVE_READ.search(output)', 'state_file.read_text', 'safe_area_layout(output,']) {
+  for (const gate of ['for attempt in (1, 2):', "'safeAreaLayoutVerified': True", 'NATIVE_READ.search(output)', "state_file.read_bytes() != raw.encode('utf-8')", 'safe_area_layout(output,']) {
     if (!source.includes(gate)) throw new Error('A mandatory native screenshot proof gate is missing.');
   }
   return source;
@@ -292,9 +516,13 @@ function main() {
     if (JSON.stringify(Core.totals(samples.iPhone.transactions)) !== JSON.stringify(Core.totals(samples.iPad.transactions))) throw new Error('Family fixtures must preserve the same income, expense and balance totals.');
     for (const family of Object.keys(PREFERRED)) for (const view of VIEWS) command('python3', ['-c', 'import sys; compile(sys.stdin.read(), "native-screenshot-harness", "exec")'], { input: prepareHarness(family, view), stdio: ['pipe', 'inherit', 'inherit'] });
     command('python3', ['-c', CHECK_IAP_HARNESS, ROOT, process.execPath], { input: prepareHarness('iPad', 'iap'), stdio: ['pipe', 'inherit', 'inherit'] });
+    for (const view of GALLERY_VIEWS) {
+      command('python3', ['-c', CHECK_GALLERY_HARNESS, ROOT, process.execPath, view], { input: prepareHarness('iPhone', view), stdio: ['pipe', 'inherit', 'inherit'] });
+      new Function(galleryAutomation(view));
+    }
     new Function(IAP_AUTOMATION);
     command('python3', ['-c', 'import sys; compile(sys.stdin.read(), "lossless-screenshot-export", "exec")'], { input: EXPORT_PNG, stdio: ['pipe', 'inherit', 'inherit'] });
-    console.log(JSON.stringify({ checked: true, views: VIEWS, fixtures: Object.fromEntries(Object.entries(samples).map(([family, data]) => [family, { sampleAccounts: data.kasalar.length, freeRootAccounts: data.kasalar.filter(account => account.parentId === null).length, sampleTransactions: data.transactions.length, totals: Core.totals(data.transactions) }])), productionSourceSHA256: productionDigests(), sourceHarnessFileUnmodified: true, acceptedPortraitDimensions: ACCEPTED }));
+    console.log(JSON.stringify({ checked: true, views: VIEWS, galleryMatrix: Object.keys(PREFERRED).flatMap(family => GALLERY_VIEWS.map(view => ({ family, view }))), fixtures: Object.fromEntries(Object.entries(samples).map(([family, data]) => [family, { sampleAccounts: data.kasalar.length, freeRootAccounts: data.kasalar.filter(account => account.parentId === null).length, sampleTransactions: data.transactions.length, totals: Core.totals(data.transactions) }])), productionSourceSHA256: productionDigests(), sourceHarnessFileUnmodified: true, acceptedPortraitDimensions: ACCEPTED }));
     return;
   }
   const options = {};
@@ -305,13 +533,13 @@ function main() {
   }
   const family = options['--family'];
   const view = options['--view'] || 'accounts';
-  if (!options['--app'] || !Object.hasOwn(PREFERRED, family) || !VIEWS.includes(view)) throw new Error('Usage: node scripts/ios-app-store-screenshots.mjs --app <Debug simulator App.app> --family iPhone|iPad [--view accounts|iap]; or --check');
+  if (!options['--app'] || !Object.hasOwn(PREFERRED, family) || !VIEWS.includes(view)) throw new Error('Usage: node scripts/ios-app-store-screenshots.mjs --app <Debug simulator App.app> --family iPhone|iPad [--view accounts|list|entry|stats|settings|iap]; or --check. Workflow gallery mode expands to four independent new scenes.');
   if (process.platform !== 'darwin') throw new Error('Native capture requires macOS and an installed matching Xcode/iOS Simulator runtime.');
   const app = resolve(ROOT, options['--app']);
   const data = fixture(family);
   const productionBefore = productionDigests();
   if (!isAbsolute(app) || !app.endsWith('.app') || !existsSync(join(app, 'Info.plist'))) throw new Error('Compiled simulator application was not found.');
-  const outputFamily = view === 'iap' ? `${family}-iap` : family;
+  const outputFamily = view === 'accounts' ? family : `${family}-${view}`;
   const dir = join(OUTPUT, outputFamily), raw = join(OUTPUT, 'raw', outputFamily);
   if (existsSync(dir) || existsSync(raw)) throw new Error('Capture output already exists; use a fresh job instead of accepting stale screenshots.');
   mkdirSync(dir, { recursive: true });
@@ -322,25 +550,29 @@ function main() {
     writeFileSync(harness, prepareHarness(family, view), { mode: 0o600 });
     command('python3', [harness, app, BUNDLE, '--device-family', family, '--timeout', '900']);
     const evidence = JSON.parse(readFileSync(join(raw, 'native-ios-startup.json'), 'utf8'));
-    if (evidence.bundleId !== BUNDLE || evidence.deviceFamily !== family || evidence.launches?.length !== 2 || evidence.launches.some(item => !item.nativeRead || !item.fixtureReturnedToJS || !item.contentPaintDetected || !item.safeAreaLayoutVerified || !item.snapshotUnchanged)) throw new Error('Required native screenshot proof is incomplete.');
+    if (evidence.bundleId !== BUNDLE || evidence.deviceFamily !== family || evidence.launches?.length !== 2 || evidence.launches.some(item => !item.nativeRead || !item.fixtureReturnedToJS || !item.contentPaintDetected || !item.safeAreaLayoutVerified || !item.snapshotUnchanged || !/^[a-f0-9]{64}$/.test(item.snapshotSHA256Before || '') || item.snapshotSHA256Before !== item.snapshotSHA256After)) throw new Error('Required native screenshot proof is incomplete.');
     if (view === 'iap' && (!evidence.captureAutomation?.testCopyOnly || evidence.captureAutomation.purchaseOrRestoreTriggered !== false || evidence.launches.some(item => item.captureUI?.ready !== true))) throw new Error('Actual native IAP UI capture proof is incomplete.');
+    if (GALLERY_VIEWS.includes(view) && (!evidence.captureAutomation?.testCopyOnly || evidence.captureAutomation.view !== view || evidence.captureAutomation.purchaseOrRestoreTriggered !== false || evidence.captureAutomation.persistentWriteOrDocumentActionTriggered !== false || evidence.launches.some(item => item.captureUI?.view !== view || item.captureUI.ready !== true || item.captureUI.readOnlyBridgeCallsVerified !== true))) throw new Error('Actual native gallery scene proof is incomplete.');
     const productionAfter = productionDigests();
     if (JSON.stringify(productionBefore) !== JSON.stringify(productionAfter)) throw new Error('Production source changed during screenshot capture.');
-    const name = view === 'iap' ? '02-coklu-hesap.png' : '01-hesaplar.png';
+    const name = SCENES[view].file;
     const destination = join(dir, name);
     const exported = command('python3', ['-c', EXPORT_PNG, join(raw, 'native-ios-startup.png'), destination, family], { stdio: ['ignore', 'pipe', 'inherit'] });
     const pixels = JSON.parse(exported);
+    if (GALLERY_VIEWS.includes(view) && (pixels.width !== GALLERY_TARGET[family][0] || pixels.height !== GALLERY_TARGET[family][1])) throw new Error('Gallery screenshots must match the approved account-image display dimensions; select a matching simulator, never resize.');
     const report = { bundleId: BUNDLE, sourceCommit: process.env.GITHUB_SHA || null, nativeSimulator: true, simulatorModel: evidence.deviceType,
       sdk: evidence.activeSDK, runtime: evidence.runtime, family, view, buildConfiguration: 'Debug', productionSourceModified: false,
       productionSourceSHA256Before: productionBefore, productionSourceSHA256After: productionAfter,
-      disposableCopyAutomation: view === 'iap' ? evidence.captureAutomation : null,
+      disposableCopyAutomation: view === 'accounts' ? null : evidence.captureAutomation,
       syntheticSampleOnly: true, freeRootAccounts: data.kasalar.filter(account => account.parentId === null).length,
       accountCount: data.kasalar.length, transactionCount: data.transactions.length, storeKitEntitlementBypass: false,
       capture: 'Actual simctl framebuffer after native file read and stable UIKit/DOM safe-area checks', coldLaunchesVerified: 2,
+      nativeEvidence: evidence.launches.map(item => ({ nativeRead: item.nativeRead, fixtureReturnedToJS: item.fixtureReturnedToJS, contentPaintDetected: item.contentPaintDetected, safeAreaLayoutVerified: item.safeAreaLayoutVerified, snapshotUnchanged: item.snapshotUnchanged, snapshotSHA256Before: item.snapshotSHA256Before, snapshotSHA256After: item.snapshotSHA256After, captureUI: item.captureUI || null })),
       screenshot: name, screenshotSHA256: createHash('sha256').update(readFileSync(destination)).digest('hex'), ...pixels,
-      specification: SPEC, screenshotScope: view === 'iap' ? 'Actual multi-account feature offer and restore control with real Apple status' : 'Account tree and income/expense/balance summary',
+      specification: SPEC, screenshotScope: SCENES[view].scope,
       iapUI: view === 'iap' ? evidence.launches.at(-1).captureUI : null, requiresVisualReview: true,
-      doesNotVerify: ['Other tabs or modal screenshots', 'Real-device StoreKit purchase or restoration', 'Hardware protection', 'App Store review or release approval'] };
+      galleryUI: GALLERY_VIEWS.includes(view) ? evidence.launches.at(-1).captureUI : null,
+      doesNotVerify: ['Scenes outside this capture', 'Real-device StoreKit purchase or restoration', 'Hardware protection', 'App Store review or release approval'] };
     writeFileSync(join(dir, 'report.json'), JSON.stringify(report, null, 2) + '\n');
     console.log(JSON.stringify(report));
   } finally {
@@ -349,4 +581,8 @@ function main() {
   }
 }
 
-try { main(); } catch (error) { console.error(`Screenshot capture stopped: ${error.message}`); process.exitCode = 1; }
+export { fixture, galleryAutomation, prepareHarness, GALLERY_VIEWS };
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { main(); } catch (error) { console.error(`Screenshot capture stopped: ${error.message}`); process.exitCode = 1; }
+}

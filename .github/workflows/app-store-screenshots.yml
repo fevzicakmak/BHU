@@ -13,12 +13,17 @@ on:
           - iPhone
           - iPad
       view:
-        description: Actual account overview or real multi-account review screen (use iPad for IAP)
+        description: Gallery adds four genuine scenes per family; reuse the approved account image as image three
         type: choice
         required: true
-        default: accounts
+        default: gallery
         options:
+          - gallery
           - accounts
+          - list
+          - entry
+          - stats
+          - settings
           - iap
 
 permissions:
@@ -30,13 +35,16 @@ concurrency:
 
 jobs:
   capture:
+    name: ${{ matrix.family }} / ${{ matrix.view }}
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: macos-26
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         family: ${{ fromJSON(inputs.family == 'iPhone' && '["iPhone"]' || inputs.family == 'iPad' && '["iPad"]' || '["iPhone","iPad"]') }}
+        view: ${{ fromJSON(inputs.view == 'gallery' && '["list","entry","stats","settings"]' || format('["{0}"]', inputs.view || 'accounts')) }}
     steps:
       - uses: actions/checkout@v4
       - name: Reduce host indexing on the disposable CI machine
@@ -72,19 +80,19 @@ jobs:
           node scripts/ios-app-store-screenshots.mjs
           --app ios-screenshot-build/Build/Products/Debug-iphonesimulator/App.app
           --family '${{ matrix.family }}'
-          --view '${{ inputs.view || 'accounts' }}'
+          --view '${{ matrix.view }}'
       - name: Keep verified screenshot candidates for visual review
         uses: actions/upload-artifact@v4
         with:
-          name: BHU-AppStore-Screenshot-Candidates-${{ matrix.family }}${{ inputs.view == 'iap' && '-iap' || '' }}
-          path: test-artifacts/app-store-screenshot-candidates/${{ matrix.family }}${{ inputs.view == 'iap' && '-iap' || '' }}/
+          name: BHU-AppStore-Screenshot-Candidates-${{ matrix.family }}${{ matrix.view != 'accounts' && format('-{0}', matrix.view) || '' }}
+          path: test-artifacts/app-store-screenshot-candidates/${{ matrix.family }}${{ matrix.view != 'accounts' && format('-{0}', matrix.view) || '' }}/
           if-no-files-found: error
           retention-days: 7
       - name: Keep bounded native simulator failure evidence
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: BHU-Screenshot-Diagnostics-${{ matrix.family }}${{ inputs.view == 'iap' && '-iap' || '' }}
-          path: test-artifacts/app-store-screenshot-candidates/raw/${{ matrix.family }}${{ inputs.view == 'iap' && '-iap' || '' }}/
+          name: BHU-Screenshot-Diagnostics-${{ matrix.family }}${{ matrix.view != 'accounts' && format('-{0}', matrix.view) || '' }}
+          path: test-artifacts/app-store-screenshot-candidates/raw/${{ matrix.family }}${{ matrix.view != 'accounts' && format('-{0}', matrix.view) || '' }}/
           if-no-files-found: ignore
           retention-days: 7
