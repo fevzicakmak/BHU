@@ -20,6 +20,7 @@ on:
         options:
           - modern
           - intel
+          - arm
       view:
         description: Gallery adds four genuine scenes per family; reuse the approved account image as image three
         type: choice
@@ -38,14 +39,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-app-store-screenshots-${{ inputs.family }}-${{ inputs.view }}
+  group: ios-app-store-screenshots-${{ inputs.family }}-${{ inputs.view }}-${{ inputs.host }}
   cancel-in-progress: false
 
 jobs:
   capture:
     name: ${{ matrix.family }} / ${{ matrix.view }}
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.host == 'intel' && 'macos-15-intel' || 'macos-26' }}
+    runs-on: ${{ inputs.host == 'arm' && 'macos-15' || inputs.host == 'intel' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
