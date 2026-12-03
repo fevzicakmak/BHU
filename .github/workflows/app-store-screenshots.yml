@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-app-store-screenshots
+  group: ios-app-store-screenshots-${{ inputs.family }}-${{ inputs.view }}
   cancel-in-progress: false
 
 jobs:
