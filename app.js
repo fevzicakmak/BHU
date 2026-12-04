@@ -201,12 +201,12 @@ function transactionHTML(t) {
   return `<button class="tx-row" data-tx-id="${esc(t.id)}"><span class="tx-icon ${t.type}" aria-hidden="true">${t.type === 'income' ? '↗' : '↘'}</span><span class="tx-body"><span class="tx-main"><strong class="tx-title">${esc(t.customerName || t.description || (t.type === 'income' ? 'Gelir' : 'Gider'))}</strong><strong class="tx-amount ${t.type}-text">${t.type === 'income' ? '+' : '−'}${money(t.amountCents)}</strong></span><span class="tx-sub"><span class="tx-meta">${esc(meta)}${t.attachments.length ? `<span class="attachment-badge">${t.attachments.length} belge</span>` : ''}</span></span></span></button>`;
 }
 function formHTML() {
-  if (!draft.kasaId) draft.kasaId = state.activeKasaId;
+  if (!state.kasalar.some(account => account.id === draft.kasaId)) draft.kasaId = state.activeKasaId;
   return `<form id="transaction-form" class="panel form-panel" novalidate>
     <div class="form-heading"><div><p class="eyebrow">KASA HAREKETİ</p><h2>${draft.id ? 'İşlemi düzenle' : 'Yeni işlem'}</h2></div>${draft.dirty || draft.id ? '<button type="button" class="link-button" data-action="reset-draft">Yeni işlem</button>' : ''}</div>
     <div class="form-body"><div class="type-toggle">${[['income', '＋ Gelir'], ['expense', '− Gider']].map(([type, label]) => `<button type="button" data-form-type="${type}" class="${draft.type === type ? `selected ${type}` : ''}" aria-pressed="${draft.type === type}">${label}</button>`).join('')}</div>
     <div class="field amount-field"><label for="form-amount">Tutar (₺) <span aria-hidden="true">*</span></label><div class="amount-entry"><span aria-hidden="true">₺</span><input id="form-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" required maxlength="20" placeholder="0,00" value="${esc(draft.amount)}" aria-describedby="amount-help form-error"><button type="button" class="calc-trigger" data-action="open-calculator" aria-label="Hesap makinesini aç">⌗</button></div><p id="amount-help" class="field-hint">Tutarı yazın; hesaplamak için sağdaki simgeyi kullanın.</p></div>
-    <div class="form-grid"><div class="field"><label for="form-account">İşlemin hesabı *</label><select id="form-account" name="account" data-searchable="İşlemin hesabı" required>${accountOptions(draft.kasaId)}</select></div><div class="field"><label for="form-date">Tarih *</label><input id="form-date" name="transaction-date" autocomplete="off" type="date" min="1900-01-01" max="9999-12-31" required value="${esc(draft.date)}"><div class="date-shortcuts"><button type="button" data-action="form-date" data-offset="0">Bugün</button><button type="button" data-action="form-date" data-offset="-1">Dün</button></div></div></div>
+    <div class="form-grid"><div class="field"><label for="form-account">İşlemin hesabı</label><select id="form-account" name="account" data-searchable="İşlemin hesabı" aria-describedby="account-help" required>${accountOptions(draft.kasaId)}</select><p id="account-help" class="field-hint">${draft.id ? 'İşlem bu hesaba kaydedilir.' : 'Aktif hesap otomatik seçilir; tekrar seçmeniz gerekmez.'}</p></div><div class="field"><label for="form-date">Tarih *</label><input id="form-date" name="transaction-date" autocomplete="off" type="date" min="1900-01-01" max="9999-12-31" required value="${esc(draft.date)}"><div class="date-shortcuts"><button type="button" data-action="form-date" data-offset="0">Bugün</button><button type="button" data-action="form-date" data-offset="-1">Dün</button></div></div></div>
     <div class="field"><label for="form-customer">Cari / müşteri <span class="optional">isteğe bağlı</span></label><input id="form-customer" name="customerName" data-autocomplete="customerName" list="customer-suggestions" maxlength="200" autocomplete="off" value="${esc(draft.customerName)}" placeholder="Müşteri veya cari adı"><datalist id="customer-suggestions">${suggestions('customerName').map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist></div>
     <div class="field"><label for="form-description">Açıklama <span class="optional">isteğe bağlı</span></label><input id="form-description" name="description" data-autocomplete="description" list="description-suggestions" maxlength="2000" autocomplete="off" value="${esc(draft.description)}" placeholder="İşlem ne içindi?"><datalist id="description-suggestions">${suggestions('description').map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist><div id="description-chips" class="suggestion-chips">${descriptionChips()}</div></div>
     <details class="attachment-section" ${draft.attachments.length ? 'open' : ''}><summary>⌕ Belge veya fotoğraf ekle <span>${draft.attachments.length ? `(${draft.attachments.length})` : 'isteğe bağlı'}</span></summary><div class="attachment-body"><label class="upload-label" for="file-input">＋ Dosya seç</label><input id="file-input" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.pdf,.doc,.docx,.xls,.xlsx,.txt"><p class="field-hint">Yeni dosya başına en fazla 1 MB. Büyük fotoğrafları eklemeden önce küçültün.</p><div id="form-attachments" class="attachment-list">${attachmentsHTML(draft.attachments, true)}</div><p id="file-error" class="inline-error" role="alert" tabindex="-1"></p></div></details>
@@ -383,6 +383,8 @@ function editTransaction(t) {
 }
 async function saveTransaction(another) {
   if (filePending) return;
+  const account = $('#form-account');
+  if (account) draft.kasaId = account.value;
   const snapshot = copyData(draft);
   let amountCents;
   try {
@@ -620,7 +622,7 @@ function closeAccountMenu() { $('#account-menu').classList.add('hidden'); $('#ac
 async function selectAccount(id) {
   if (!state.kasalar.some(k => k.id === id)) return;
   if (await commit(next => { next.activeKasaId = id; }, { render: false })) {
-    if (!draft.dirty && !draft.id) draft.kasaId = id;
+    if (!draft.id) draft.kasaId = id;
     closeAccountMenu(); render();
     if (currentTab === 'add' && draft.kasaId !== id) toast('Taslak korundu. Kaydedilecek hesabı formdan seçebilirsiniz.');
   }

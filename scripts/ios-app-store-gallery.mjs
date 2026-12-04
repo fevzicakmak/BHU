@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * BHU 1.0.1 Turkish screenshot gallery only. No delete, replacement, price,
+ * BHU version-scoped Turkish screenshot gallery only. No delete, replacement, price,
  * review submission or release routes. The legacy screenshot protocol remains
  * documented in Apple OpenAPI 4.6.1, although Apple now marks it deprecated.
  *
@@ -19,8 +19,9 @@ import { constants as FS, closeSync, fchmodSync, fsyncSync, ftruncateSync, lstat
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectPNG, validateSession, validateUploadOperations } from './ios-app-store-assets.mjs';
+import { RELEASE } from './ios-release-target.mjs';
 
-export const APP_ID = '6835483226', BUNDLE = 'com.fevzicakmak.bhu', VERSION = '1.0.1', LOCALE = 'tr';
+export const APP_ID = '6835483226', BUNDLE = 'com.fevzicakmak.bhu', VERSION = RELEASE.version, LOCALE = 'tr';
 export const SCENES = Object.freeze(['list', 'entry', 'accounts', 'stats', 'settings']);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), PRIVATE = resolve(ROOT, '.ios-signing');
 const ORIGIN = 'https://api.appstoreconnect.apple.com';
@@ -95,7 +96,7 @@ export function inspectGalleryManifest(bytes, reviewedManifestSha256, readImage 
   try { manifest = JSON.parse(bytes.toString('utf8')); } catch (_) { throw new GalleryError('Gallery manifest is not valid JSON.'); }
   check(exactKeys(manifest, ['schemaVersion', 'appId', 'bundleId', 'version', 'locale', 'families']) && manifest.schemaVersion === 1
     && manifest.appId === APP_ID && manifest.bundleId === BUNDLE && manifest.version === VERSION && manifest.locale === LOCALE
-    && exactKeys(manifest.families, Object.keys(FAMILIES)), 'Manifest must target only Turkish BHU 1.0.1.');
+    && exactKeys(manifest.families, Object.keys(FAMILIES)), `Manifest must target only Turkish BHU ${VERSION}.`);
   const images = {};
   for (const [family, displayType] of Object.entries(FAMILIES)) {
     const entries = manifest.families[family];
@@ -160,7 +161,7 @@ export function assertRequest(method, path, parameters = {}, body) {
       appStoreVersionLocalizations: ['appScreenshotSets'], appScreenshotSets: ['appScreenshots', 'relationships/appScreenshots'], appScreenshots: [''] };
     check(allowed[resource]?.includes(tail), 'Gallery API route is forbidden.');
     if (resource === 'apps') check(id === APP_ID && parameters['filter[versionString]'] === VERSION
-      && parameters['filter[platform]'] === 'IOS', 'Only the BHU 1.0.1 iOS draft is allowed.');
+      && parameters['filter[platform]'] === 'IOS', `Only the BHU ${VERSION} iOS draft is allowed.`);
     return;
   }
   check(method === 'PATCH', 'Gallery API route is forbidden.');
@@ -195,18 +196,18 @@ export function createClient(session, { fetchImpl = globalThis.fetch, now = () =
   function assertScope(method, path, body) {
     const pieces = path.slice(1).split('/'), resource = pieces[1], id = pieces[2] ? decodeURIComponent(pieces[2]) : null;
     if (method === 'POST') {
-      if (resource === 'appScreenshotSets') check(body.data.relationships.appStoreVersionLocalization.data.id === localizationId && localizationId, 'Screenshot set is outside the verified BHU 1.0.1 localization.');
-      else check(scopedSets.has(body.data.relationships.appScreenshotSet.data.id), 'Screenshot reservation is outside a verified BHU 1.0.1 set.');
+      if (resource === 'appScreenshotSets') check(body.data.relationships.appStoreVersionLocalization.data.id === localizationId && localizationId, `Screenshot set is outside the verified BHU ${VERSION} localization.`);
+      else check(scopedSets.has(body.data.relationships.appScreenshotSet.data.id), `Screenshot reservation is outside a verified BHU ${VERSION} set.`);
       return;
     }
-    if (resource === 'appStoreVersions') check(id === versionId && versionId, 'Version resource is outside the verified BHU 1.0.1 draft.');
-    if (resource === 'appStoreVersionLocalizations') check(id === localizationId && localizationId, 'Localization resource is outside the verified BHU 1.0.1 draft.');
+    if (resource === 'appStoreVersions') check(id === versionId && versionId, `Version resource is outside the verified BHU ${VERSION} draft.`);
+    if (resource === 'appStoreVersionLocalizations') check(id === localizationId && localizationId, `Localization resource is outside the verified BHU ${VERSION} draft.`);
     if (resource === 'appScreenshotSets') {
-      check(scopedSets.has(id), 'Screenshot set is outside the verified BHU 1.0.1 draft.');
+      check(scopedSets.has(id), `Screenshot set is outside the verified BHU ${VERSION} draft.`);
       if (method === 'PATCH') check(body.data.every(x => scopedShots.get(x.id)?.verified && scopedShots.get(x.id).setId === id), 'Gallery order contains an unverified or foreign screenshot.');
     }
     if (resource === 'appScreenshots') check(scopedShots.has(id) && scopedSets.has(scopedShots.get(id).setId)
-      && (method !== 'PATCH' || scopedShots.get(id).verified), 'Screenshot is outside the verified BHU 1.0.1 draft.');
+      && (method !== 'PATCH' || scopedShots.get(id).verified), `Screenshot is outside the verified BHU ${VERSION} draft.`);
   }
   function learnScope(method, path, body, json) {
     // Invalid responses are returned to the caller for safe ID recording and
@@ -318,10 +319,10 @@ async function discover(request) {
   check(apps.length === 1 && apps[0].id === APP_ID && apps[0].attributes?.bundleId === BUNDLE && apps[0].attributes?.primaryLocale === LOCALE, 'Expected Turkish BHU application was not found.');
   const versions = collection(await request('GET', `/v1/apps/${APP_ID}/appStoreVersions`, { 'filter[versionString]': VERSION, 'filter[platform]': 'IOS',
     'fields[appStoreVersions]': 'versionString,platform,appStoreState,appVersionState,app', include: 'app', limit: '200' }), 'appStoreVersions');
-  check(versions.length === 1 && versions[0].attributes?.versionString === VERSION && versions[0].attributes?.platform === 'IOS', 'Expected BHU 1.0.1 iOS draft was not found.');
+  check(versions.length === 1 && versions[0].attributes?.versionString === VERSION && versions[0].attributes?.platform === 'IOS', `Expected BHU ${VERSION} iOS draft was not found.`);
   const version = versions[0]; owner(version, 'app', 'apps', APP_ID);
   const states = [version.attributes.appVersionState, version.attributes.appStoreState].filter(x => x != null);
-  check(states.length && states.every(x => x === 'PREPARE_FOR_SUBMISSION'), 'Screenshot changes require the editable 1.0.1 draft.');
+  check(states.length && states.every(x => x === 'PREPARE_FOR_SUBMISSION'), `Screenshot changes require the editable ${VERSION} draft.`);
   const locales = collection(await request('GET', `/v1/appStoreVersions/${rid(version.id)}/appStoreVersionLocalizations`,
     { 'fields[appStoreVersionLocalizations]': 'locale,appStoreVersion', include: 'appStoreVersion', limit: '50' }), 'appStoreVersionLocalizations', 50);
   const matchingLocales = locales.filter(x => x.attributes?.locale === LOCALE);

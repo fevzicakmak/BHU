@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Owner-authorized BHU 1.0.1 / 6.1 App Review only. Approved IAP is read-only.
+/** Owner-authorized, version-scoped BHU App Review only. Approved IAP is read-only.
  * A reviewed gallery and exact release text must already be on the new draft.
  * No release, price, territory, privacy, screenshot or IAP mutation exists here.
  */
@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { validateSession } from './ios-app-store-assets.mjs';
 import { compileUpdatePlan, readAll, validateInputs } from './ios-store-update.mjs';
 import { compilePlan as compileGalleryPlan, readGalleryManifest } from './ios-app-store-gallery.mjs';
+import { RELEASE } from './ios-release-target.mjs';
 
-export const APP_ID = '6835483226', BUNDLE = 'com.fevzicakmak.bhu', VERSION = '1.0.1', BUILD = '6.1';
+export const APP_ID = '6835483226', BUNDLE = 'com.fevzicakmak.bhu', VERSION = RELEASE.version, BUILD = RELEASE.build;
 const IAP = '6835484249', PRODUCT = 'com.fevzicakmak.bhu.multipleaccounts';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), PRIVATE = resolve(ROOT, '.ios-signing');
 const ORIGIN = 'https://api.appstoreconnect.apple.com', TTL = 900;
@@ -219,7 +220,7 @@ export async function compileReviewReadiness(inputs, { updatePlan = compileUpdat
 function materialOf(plan) { const { planHash, createdAt, expiresAt, ...material } = plan ?? {}; return material; }
 export async function compileReviewPlan(inputs, dependencies) {
   const now = inputs.nowSeconds ?? Math.floor(Date.now() / 1000), readiness = await compileReviewReadiness(inputs, dependencies);
-  const material = { schemaVersion: 1, purpose: 'BHU 1.0.1 app-version-only review submission', ...readiness };
+  const material = { schemaVersion: 1, purpose: `BHU ${VERSION} app-version-only review submission`, ...readiness };
   return { ...material, createdAt: now, expiresAt: now + TTL, planHash: hash(material) };
 }
 export function summarizeReviewPlan(plan) { return { appId: APP_ID, version: VERSION, build: BUILD, versionId: plan.versionId, sourceCommit: plan.sourceCommit, reviewedManifestSha256: plan.reviewedManifestSha256, existingReviewSubmissionId: plan.submissions.draft?.id ?? null, existingAppItem: plan.submissions.draft?.items.length === 1, screenshotCounts: Object.fromEntries(plan.galleryProof.map(row => [row.family, row.screenshotIds.length])), contactComplete: plan.contact.complete, privateFieldsOmitted: true, approvedIapWillNotBeResubmitted: true, releaseType: 'AFTER_APPROVAL', ready: true }; }
@@ -290,7 +291,7 @@ function reserve(path, base) {
   return { write(value) { const bytes = Buffer.from(JSON.stringify(value, null, 2) + '\n'); let written = 0; while (written < bytes.length) written += writeSync(fd, bytes, written, bytes.length - written, written); ftruncateSync(fd, bytes.length); }, close() { closeSync(fd); } };
 }
 function releaseInputs() {
-  const root = resolve(ROOT, 'docs/ios/releases/1.0.1'), release = JSON.parse(readFileSync(resolve(root, 'release.json'), 'utf8'));
+  const root = resolve(ROOT, 'docs/ios/releases', VERSION), release = JSON.parse(readFileSync(resolve(root, 'release.json'), 'utf8'));
   check(release.version === VERSION && release.build === BUILD && release.locale === 'tr' && release.appAppleId === APP_ID && release.bundleIdentifier === BUNDLE && release.metadataFile === 'metadata.tr.json' && release.whatsNewFile === 'whatsNew.txt' && release.reviewNotesFile === 'review-notes.en.txt', 'Release source identity mismatch.');
   return { metadata: JSON.parse(readFileSync(resolve(root, 'metadata.tr.json'), 'utf8')), notes: readFileSync(resolve(root, 'review-notes.en.txt'), 'utf8'), whatsNew: readFileSync(resolve(root, 'whatsNew.txt'), 'utf8') };
 }

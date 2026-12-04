@@ -1,0 +1,14 @@
+{
+  "name": "BHU: Harcama ve Hesap Takibi",
+  "subtitle": "Gelir, gider ve bakiye",
+  "promotionalText": "Gelir giderlerinizi kaydedin, ana ve alt hesaplarla düzenleyin. Bir ana hesap ve alt hesapları ücretsiz; ek ana hesaplar tek seferlik satın alımla açılır.",
+  "description": "BHU ile harcamalarınızı ve gelirlerinizi kaydedin; hesaplarınızın gelir, gider ve bakiye toplamlarını tek yerde görün. Ana ve alt hesaplarla kişisel giderlerinizi veya işletmenizin kasasını düzenleyin.\n\nHESAPLARINIZI DÜZENLEYİN\nBir ana hesap oluşturun ve ihtiyaç duyduğunuz alt hesapları ekleyin. Hesap ağacını sürükleyerek veya dokunarak düzenleyin.\n\nGELİR VE GİDERLERİNİZİ KAYDEDİN\nİşlemlerinizi tarih, tutar, cari ve açıklama bilgileriyle kaydedin. Geçmiş kayıtlarınıza dayanan cari ve açıklama önerileriyle veri girişini hızlandırın. Kayıtlarınızı düzenleyin, filtreleyin ve işlemlerinize belge veya fotoğraf ekleyin.\n\nTOPLAMLARI BİRLİKTE GÖRÜN\nGelir, gider ve bakiye toplamlarıyla hesaplarınızın durumunu izleyin.\n\nVERİLERİNİZİ YEDEKLEYİN\nKayıtlarınızı JSON dosyası olarak dışa aktarın ve doğrulayarak geri yükleyin. iOS uygulaması verilerinizi cihazda saklar ve çevrimdışı çalışır. Cihazlar arasında uygulamaya ait otomatik eşitleme yoktur.\n\nÜCRETSİZ KULLANIM VE ÇOKLU HESAP\nBir ana hesap ve bu ana hesabın alt hesapları ücretsizdir. Ek ana hesaplar için tek seferlik Çoklu Hesap satın alımı gerekir; alt hesaplar için ayrıca ücret alınmaz. Satın alım kalıcıdır, abonelik değildir. Satın alımları uygulamadaki “Satın alımları geri yükle” seçeneğiyle yeniden doğrulayabilirsiniz.\n\nVerilerinizi düzenli olarak yedekleyin. Yedek dosyanız finansal kayıtlarınızı ve ekli belgelerinizi içerir; paylaşacağınız konumu ve alıcıyı siz seçersiniz.",
+  "keywords": "bütçe,kasa,cari,işlem,kayıt,kaydet,takip,masraf,defter,yedek,makbuz,çevrimdışı",
+  "reviewNotes": "Sürüm 1.0.2 / build 7.1, hesap silinip yeniden oluşturulduktan sonra gelir ve gider kaydını engelleyen eski hesap seçimini düzeltir. Yeni işlem, aktif hesapla otomatik eşleşir; kullanıcıdan aynı hesabı tekrar seçmesi istenmez. Tutar, cari ve açıklama içeren taslaklar hesap değişiminde korunur.\n\nUygulama giriş hesabı gerektirmez. “Hesap”, cihazdaki kasa/finansal hesaptır. İlk ana hesap ve onun alt hesapları ücretsizdir. Ek ana hesaplar için mevcut Non-Consumable Çoklu Hesap ürünüyle tek seferlik kalıcı satın alma gerekir; abonelik veya harici ödeme yoktur. Mevcut satın alımları geri yükleme yolu korunur.\n\nBanka bağlantısı veya gerçek para transferi yapılmaz. Mevcut veriler, mağaza metinleri, ekran görüntüleri ve satın alma modeli korunur.",
+  "supportURL": "https://fevzicakmak.github.io/BHU/support.html",
+  "privacyPolicyURL": "https://fevzicakmak.github.io/BHU/privacy.html",
+  "publisher": "Fevzi Çakmak",
+  "supportEmail": "fvzckmk35@gmail.com",
+  "productDisplayName": "Çoklu Hesap",
+  "productDescription": "Ek ana hesaplar için kalıcı erişim."
+}

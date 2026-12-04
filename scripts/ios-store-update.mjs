@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** BHU 1.0.1 listing update only. No submission, release, price, IAP, territory,
+/** BHU version-scoped draft update only. No submission, release, price, IAP, territory,
  * privacy, category, or screenshot mutation routes exist in this writer.
  * Plans containing copied review contacts MUST remain private (0600).
  */
@@ -8,10 +8,12 @@ import { constants as FS, closeSync, existsSync, fstatSync, ftruncateSync, lstat
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateSession } from './ios-app-store-assets.mjs';
+import { RELEASE } from './ios-release-target.mjs';
 
-export const APP_ID = '6835483226', BUNDLE = 'com.fevzicakmak.bhu', VERSION = '1.0.1', BUILD = '6.1';
+export const APP_ID = '6835483226', BUNDLE = 'com.fevzicakmak.bhu', VERSION = RELEASE.version, BUILD = RELEASE.build;
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..'), PRIVATE = resolve(ROOT, '.ios-signing');
-const ORIGIN = 'https://api.appstoreconnect.apple.com', LIVE_VERSION = '1.0', LIVE_BUILD = '5.1', TTL = 1800;
+const ORIGIN = 'https://api.appstoreconnect.apple.com', LIVE_VERSION = RELEASE.liveVersion, LIVE_BUILD = RELEASE.liveBuild, TTL = 1800;
+const CREATE_LABEL = `createVersion${VERSION.replaceAll('.', '_')}`, BUILD_LABEL = `attachVerifiedBuild${BUILD.replaceAll('.', '_')}`;
 const STAGES = ['create', 'metadata', 'build'];
 const REVIEW_KEYS = ['contactFirstName', 'contactLastName', 'contactPhone', 'contactEmail', 'demoAccountRequired', 'demoAccountName', 'demoAccountPassword'];
 const VERSION_FIELDS = 'versionString,platform,appVersionState,appStoreState,copyright,releaseType,usesIdfa,build,app';
@@ -46,7 +48,7 @@ export function assertUpdateRequest(method, path, body) {
   }
   if (method === 'POST' && path === '/v1/appStoreVersions') {
     const data = body?.data, a = data?.attributes;
-    check(Object.keys(body ?? {}).join() === 'data' && data?.type === 'appStoreVersions' && Object.keys(data).sort().join() === 'attributes,relationships,type' && a?.platform === 'IOS' && a.versionString === VERSION && a.releaseType === 'AFTER_APPROVAL' && Object.keys(a).every(key => ['platform', 'versionString', 'releaseType', 'copyright', 'usesIdfa'].includes(key)) && (a.copyright == null || typeof a.copyright === 'string') && (a.usesIdfa == null || typeof a.usesIdfa === 'boolean') && stable(data.relationships) === stable({ app: { data: { type: 'apps', id: APP_ID } } }), 'Only the fixed BHU 1.0.1 draft may be created.'); return;
+    check(Object.keys(body ?? {}).join() === 'data' && data?.type === 'appStoreVersions' && Object.keys(data).sort().join() === 'attributes,relationships,type' && a?.platform === 'IOS' && a.versionString === VERSION && a.releaseType === 'AFTER_APPROVAL' && Object.keys(a).every(key => ['platform', 'versionString', 'releaseType', 'copyright', 'usesIdfa'].includes(key)) && (a.copyright == null || typeof a.copyright === 'string') && (a.usesIdfa == null || typeof a.usesIdfa === 'boolean') && stable(data.relationships) === stable({ app: { data: { type: 'apps', id: APP_ID } } }), `Only the fixed BHU ${VERSION} draft may be created.`); return;
   }
   if (method === 'POST' && path === '/v1/appStoreReviewDetails') {
     const data = body?.data;
@@ -102,13 +104,13 @@ async function discover(request) {
   const versions = await readAll(request, `/v1/apps/${APP_ID}/appStoreVersions`, { 'fields[appStoreVersions]': VERSION_FIELDS, include: 'app,build', 'fields[apps]': 'bundleId', 'fields[builds]': 'version', limit: '200' }, 'appStoreVersions');
   versions.data.forEach(row => { owner(row, 'apps', APP_ID); check(Object.hasOwn(row.relationships?.build ?? {}, 'data'), 'Version build relationship is incomplete.'); });
   const ios = versions.data.filter(row => row.attributes?.platform === 'IOS');
-  const live = unique(ios, row => row.attributes?.versionString === LIVE_VERSION && ['READY_FOR_DISTRIBUTION', 'READY_FOR_SALE'].includes(state(row)), 'The published BHU 1.0 baseline was not found.');
+  const live = unique(ios, row => row.attributes?.versionString === LIVE_VERSION && ['READY_FOR_DISTRIBUTION', 'READY_FOR_SALE'].includes(state(row)), `The published BHU ${LIVE_VERSION} baseline was not found.`);
   const liveBuild = rel(live, 'build'); check(liveBuild?.type === 'builds' && included(versions, 'builds', liveBuild.id).attributes?.version === LIVE_BUILD && live.attributes?.releaseType === 'AFTER_APPROVAL', 'Published build or release choice changed.');
   check(live.attributes?.copyright === null || typeof live.attributes?.copyright === 'string', 'Published copyright could not be preserved.');
   check(live.attributes?.usesIdfa == null || typeof live.attributes?.usesIdfa === 'boolean', 'Published IDFA declaration is invalid.');
-  const candidates = ios.filter(row => row.attributes?.versionString === VERSION); check(candidates.length <= 1, 'Multiple BHU 1.0.1 versions exist.'); const target = candidates[0] ?? null;
+  const candidates = ios.filter(row => row.attributes?.versionString === VERSION); check(candidates.length <= 1, `Multiple BHU ${VERSION} versions exist.`); const target = candidates[0] ?? null;
   if (target) {
-    check(state(target) === 'PREPARE_FOR_SUBMISSION' && target.id !== live.id && target.attributes?.releaseType === live.attributes.releaseType, 'BHU 1.0.1 is not the expected editable draft.');
+    check(state(target) === 'PREPARE_FOR_SUBMISSION' && target.id !== live.id && target.attributes?.releaseType === live.attributes.releaseType, `BHU ${VERSION} is not the expected editable draft.`);
     check(target.attributes?.copyright === live.attributes.copyright && (target.attributes?.usesIdfa ?? null) === (live.attributes?.usesIdfa ?? null), 'New draft changed copyright or IDFA declaration.');
     const selected = rel(target, 'build'); check(selected === null || selected?.type === 'builds' && included(versions, 'builds', selected.id).attributes?.version === BUILD, 'New draft has an unexpected build.');
   }
@@ -141,9 +143,9 @@ export async function compileUpdatePlan({ stage, request, metadata, notes, whats
   check(STAGES.includes(stage), 'Unknown update stage.'); const desired = validateInputs({ metadata, notes, whatsNew, sourceCommit }), found = await discover(request), operations = [];
   const baseline = { app: snapshot(found.app), versions: rowsSnapshot(found.versions), infos: rowsSnapshot(found.infos), liveVersionId: found.live.id, liveInfoId: found.liveInfo.id, targetVersionId: found.target?.id ?? null };
   if (stage === 'create') {
-    if (!found.target) operations.push({ label: 'createVersion1_0_1', method: 'POST', path: '/v1/appStoreVersions', body: { data: { type: 'appStoreVersions', attributes: { platform: 'IOS', versionString: VERSION, releaseType: found.live.attributes.releaseType, ...attrs(found.live, ['copyright', 'usesIdfa']) }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } } });
+    if (!found.target) operations.push({ label: CREATE_LABEL, method: 'POST', path: '/v1/appStoreVersions', body: { data: { type: 'appStoreVersions', attributes: { platform: 'IOS', versionString: VERSION, releaseType: found.live.attributes.releaseType, ...attrs(found.live, ['copyright', 'usesIdfa']) }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } } });
   } else {
-    check(found.target, 'Create or discover BHU 1.0.1 before this stage.');
+    check(found.target, `Create or discover BHU ${VERSION} before this stage.`);
     if (stage === 'metadata') {
       const info = unique(found.infos, row => state(row) === 'PREPARE_FOR_SUBMISSION', 'No unique editable app information for the new version.'); check(info.id !== found.liveInfo.id && stable(rel(info, 'primaryCategory')) === stable(rel(found.liveInfo, 'primaryCategory')), 'New app information category differs from the published app.'); baseline.targetInfoId = info.id;
       const ils = await readAll(request, `/v1/appInfos/${rid(info.id)}/appInfoLocalizations`, { 'fields[appInfoLocalizations]': 'locale,name,subtitle,privacyPolicyUrl,privacyChoicesUrl,appInfo', include: 'appInfo', limit: '200' }, 'appInfoLocalizations');
@@ -157,10 +159,10 @@ export async function compileUpdatePlan({ stage, request, metadata, notes, whats
     } else {
       const builds = await readAll(request, '/v1/builds', { 'filter[app]': APP_ID, 'filter[version]': BUILD, 'fields[builds]': 'version,processingState,expired,preReleaseVersion,app', include: 'app,preReleaseVersion', 'fields[preReleaseVersions]': 'version,platform', 'fields[apps]': 'bundleId', limit: '200' }, 'builds');
       builds.data.forEach(row => owner(row, 'apps', APP_ID));
-      const build = unique(builds.data, row => { const marketing = rel(row, 'preReleaseVersion'); if (marketing?.type !== 'preReleaseVersions') return false; const p = included(builds, 'preReleaseVersions', marketing.id); return row.attributes?.version === BUILD && p.attributes?.version === VERSION && p.attributes?.platform === 'IOS'; }, 'A unique BHU 6.1 build for iOS 1.0.1 is required.');
-      check(build.attributes?.processingState === 'VALID' && build.attributes?.expired === false, 'Build 6.1 is not valid and unexpired.'); baseline.build = snapshot(build); baseline.marketingVersion = snapshot(included(builds, 'preReleaseVersions', rel(build, 'preReleaseVersion').id));
+      const build = unique(builds.data, row => { const marketing = rel(row, 'preReleaseVersion'); if (marketing?.type !== 'preReleaseVersions') return false; const p = included(builds, 'preReleaseVersions', marketing.id); return row.attributes?.version === BUILD && p.attributes?.version === VERSION && p.attributes?.platform === 'IOS'; }, `A unique BHU ${BUILD} build for iOS ${VERSION} is required.`);
+      check(build.attributes?.processingState === 'VALID' && build.attributes?.expired === false, `Build ${BUILD} is not valid and unexpired.`); baseline.build = snapshot(build); baseline.marketingVersion = snapshot(included(builds, 'preReleaseVersions', rel(build, 'preReleaseVersion').id));
       const selected = rel(found.target, 'build'); check(selected === null || selected?.type === 'builds' && selected.id === build.id, 'Another build is already selected; replacement is forbidden.');
-      if (!selected) operations.push({ label: 'attachVerifiedBuild6_1', method: 'PATCH', path: `/v1/appStoreVersions/${rid(found.target.id)}/relationships/build`, body: { data: { type: 'builds', id: build.id } } });
+      if (!selected) operations.push({ label: BUILD_LABEL, method: 'PATCH', path: `/v1/appStoreVersions/${rid(found.target.id)}/relationships/build`, body: { data: { type: 'builds', id: build.id } } });
     }
   }
   for (const op of operations) assertUpdateRequest(op.method, op.path, op.body);
@@ -181,11 +183,11 @@ export async function applyUpdatePlan({ plan, request, metadata, notes, whatsNew
       const entry = { name: op.label, outcome: 'attempting' }; receipt.operations.push(entry); record(receipt);
       try {
         const result = await request(op.method, op.path, {}, op.body);
-        if (op.label === 'attachVerifiedBuild6_1') check(result === null || result?.data?.type === 'builds' && result.data.id === op.body.data.id, 'Build linkage response could not be verified.');
+        if (op.label === BUILD_LABEL) check(result === null || result?.data?.type === 'builds' && result.data.id === op.body.data.id, 'Build linkage response could not be verified.');
         else {
           const resource = one(result, op.body.data.type); if (op.body.data.id) check(resource.id === op.body.data.id, 'Write response identified another resource.');
           entry.resourceId = resource.id;
-          if (op.label === 'createVersion1_0_1') { check(resource.attributes?.versionString === VERSION && resource.attributes?.platform === 'IOS' && state(resource) === 'PREPARE_FOR_SUBMISSION', 'Created version response could not be verified.'); const app = rel(resource, 'app'); check(!app || app.type === 'apps' && app.id === APP_ID, 'Created version has another app parent.'); receipt.targetVersionId = resource.id; }
+          if (op.label === CREATE_LABEL) { check(resource.attributes?.versionString === VERSION && resource.attributes?.platform === 'IOS' && state(resource) === 'PREPARE_FOR_SUBMISSION', 'Created version response could not be verified.'); const app = rel(resource, 'app'); check(!app || app.type === 'apps' && app.id === APP_ID, 'Created version has another app parent.'); receipt.targetVersionId = resource.id; }
           const parent = rel(resource, 'appStoreVersion'); check(!parent || parent.type === 'appStoreVersions' && parent.id === fresh.baseline.targetVersionId, 'Write response identified another version parent.');
         }
         entry.outcome = 'accepted'; record(receipt);
@@ -214,7 +216,7 @@ function reserve(path, base) {
   return { write(value) { const buffer = Buffer.from(JSON.stringify(value, null, 2) + '\n'); let written = 0; while (written < buffer.length) written += writeSync(fd, buffer, written, buffer.length - written, written); ftruncateSync(fd, buffer.length); }, close() { closeSync(fd); } };
 }
 function readInputs() {
-  const base = resolve(ROOT, 'docs/ios/releases/1.0.1'), release = JSON.parse(readFileSync(resolve(base, 'release.json'), 'utf8'));
+  const base = resolve(ROOT, 'docs/ios/releases', VERSION), release = JSON.parse(readFileSync(resolve(base, 'release.json'), 'utf8'));
   check(release.version === VERSION && release.build === BUILD && release.locale === 'tr' && release.appAppleId === APP_ID && release.bundleIdentifier === BUNDLE && release.metadataFile === 'metadata.tr.json' && release.whatsNewFile === 'whatsNew.txt' && release.reviewNotesFile === 'review-notes.en.txt', 'Release manifest identity mismatch.');
   return { metadata: JSON.parse(readFileSync(resolve(base, 'metadata.tr.json'), 'utf8')), notes: readFileSync(resolve(base, 'review-notes.en.txt'), 'utf8'), whatsNew: readFileSync(resolve(base, 'whatsNew.txt'), 'utf8') };
 }

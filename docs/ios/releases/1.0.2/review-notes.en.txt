@@ -1,0 +1,20 @@
+BHU — Review notes for version 1.0.2 (build 7.1)
+
+Hotfix scope
+This update fixes income and expense saves after a local ledger account was deleted and replaced. Previously, the form could display the new active account while retaining the deleted account ID in its draft, causing the validation message "İşlemin hesabını seçin." Saving now uses the visible valid account. New transaction drafts follow the account explicitly selected by the user without losing amount, customer, description, date, or attachments. An existing transaction keeps its original edit/conflict checks. No purchase, pricing, country, privacy, or data migration changes are included.
+
+The interface is in Turkish. No sign-in or registration is required. An "account" is a local cash/ledger account, not an online user account. The app does not connect to banks or transfer real money.
+
+Test the fix
+1. Create the first root account in "Hesap ağ şeması" using "İlk hesabımı oluştur" or the header "+". Enter a unique name and tap "Hesabı oluştur".
+2. Open "İşlem ekle". The active account is already selected. Enter an amount; "Cari / müşteri", "Açıklama", and attachments are optional. Tap "Geliri kaydet" or switch to "− Gider" and tap "Gideri kaydet". The record appears in "İşlemler".
+3. For the original failure case, start an unsaved transaction draft, return to "Hesap ağ şeması", delete that empty account, create a replacement account, and return to "İşlem ekle". The replacement active account is used automatically and the draft values remain. Save without reselecting the same account.
+4. "Kaydet ve devam et" saves once and opens another new transaction. Existing records can be opened and edited from "İşlemler".
+
+One-time In-App Purchase (unchanged, already approved)
+Product ID: com.fevzicakmak.bhu.multipleaccounts
+Type: Non-Consumable. One root account and its descendants are free. Additional root accounts require a one-time permanent purchase, not a subscription. Child accounts are not charged separately. Attempt to add a second root account to reach "Çoklu Hesap". The button uses Apple's localized price. Payment and authentication are handled by StoreKit; there is no external payment flow.
+
+Restore: header gear ("Ayarlar ve yedekleme") > "Çoklu Hesap" > "Satın alımları geri yükle". Viewing, editing, and exporting existing records do not require an additional purchase. Promoting child accounts to roots or importing additional roots uses the same verified entitlement check. Backup export is available in settings as "Yedeği paylaş / Dosyalara kaydet".
+
+The existing approved Multiple Accounts product must not be resubmitted with this app-only hotfix. The current App Store title, search metadata, five iPhone screenshots, and five iPad screenshots are retained.

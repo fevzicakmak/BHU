@@ -1,0 +1,1 @@
+Hesap silinip yeniden oluşturulduğunda gelir ve gider kaydını engelleyen sorun düzeltildi. Yeni işlemlerde aktif hesap otomatik kullanılır; tutar ve açıklama taslağı hesap değişiminde korunur.

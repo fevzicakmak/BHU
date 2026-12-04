@@ -1,0 +1,5 @@
+Sürüm 1.0.2 / build 7.1, hesap silinip yeniden oluşturulduktan sonra gelir ve gider kaydını engelleyen eski hesap seçimini düzeltir. Yeni işlem, aktif hesapla otomatik eşleşir; kullanıcıdan aynı hesabı tekrar seçmesi istenmez. Tutar, cari ve açıklama içeren taslaklar hesap değişiminde korunur.
+
+Uygulama giriş hesabı gerektirmez. “Hesap”, cihazdaki kasa/finansal hesaptır. İlk ana hesap ve onun alt hesapları ücretsizdir. Ek ana hesaplar için mevcut Non-Consumable Çoklu Hesap ürünüyle tek seferlik kalıcı satın alma gerekir; abonelik veya harici ödeme yoktur. Mevcut satın alımları geri yükleme yolu korunur.
+
+Banka bağlantısı veya gerçek para transferi yapılmaz. Mevcut veriler, mağaza metinleri, ekran görüntüleri ve satın alma modeli korunur.
