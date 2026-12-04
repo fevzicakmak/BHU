@@ -5,7 +5,7 @@
   "bundleIdentifier": "com.fevzicakmak.bhu",
   "appAppleId": "6835483226",
   "scope": "active-account-transaction-save-hotfix",
-  "status": "waiting-for-review",
+  "status": "withdrawn-publication-on-hold",
   "metadataFile": "metadata.tr.json",
   "whatsNewFile": "whatsNew.txt",
   "reviewNotesFile": "review-notes.en.txt",
@@ -60,5 +60,10 @@
     "iPhone": 5,
     "iPad": 5
   },
-  "reviewedManifestSha256": "7aac6655bbaf453f2f247d9dd654af3ae323fae6dc100498befdb70238420f86"
+  "reviewedManifestSha256": "7aac6655bbaf453f2f247d9dd654af3ae323fae6dc100498befdb70238420f86",
+  "appStoreVersionState": "DEVELOPER_REJECTED",
+  "withdrawnAt": "2026-12-04T09:26:53.258Z",
+  "reviewSubmissionCanceled": true,
+  "resubmissionAuthorized": false,
+  "resumeRequiresExplicitUserSend": true
 }

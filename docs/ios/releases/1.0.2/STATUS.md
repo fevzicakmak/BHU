@@ -1,6 +1,8 @@
 # BHU 1.0.2 / build 7.1
 
-4 Aralık 2026, 09:15:17 UTC tarihinde Apple incelemesine gönderildi. Hem sürüm hem inceleme kaydı doğrudan Apple API üzerinden **WAITING_FOR_REVIEW** olarak doğrulandı. Bu kayıt güncellemenin mağazada yayımlandığı anlamına gelmez; mevcut yayımlanmış sürüm 1.0.1'dir. Yayın tercihi AFTER_APPROVAL olarak korunur.
+**Yayın bekletiliyor.** Kullanıcının başka düzeltmeler olduğunu belirten açık talebi üzerine 1.0.2 / 7.1, 4 Aralık 2026 saat 09:26:53 UTC'de incelemeden geri çekildi. Apple geri okumasında sürüm `DEVELOPER_REJECTED`, iptal edilen inceleme kaydı `COMPLETE` olarak doğrulandı. Bu durum Apple'ın uygulamayı teknik gerekçeyle reddetmesi değil, geliştirici tarafından incelemeden alınmasıdır. Mevcut yayımlanmış sürüm 1.0.1'dir. Kullanıcı açıkça yeniden göndermeyi istemedikçe yeni inceleme gönderimi yapılmaz. [Yayın bekletme kaydı](../../PUBLICATION-HOLD.md).
+
+Geçmiş: Bu sürüm ilk olarak 09:15:17 UTC'de incelemeye gönderilmiş ve `WAITING_FOR_REVIEW` olarak doğrulanmıştı. Bu eski gönderim kaydı, aşağıdaki doğrulama kanıtlarının geçmişi olarak korunur; şu anda incelemede olduğu anlamına gelmez.
 
 Hesap A silinip hesap B oluşturulduğunda işlem formu B'yi gösterirken taslak silinen A'nın kimliğini tutuyordu. Gelir ve gider kaydı bu yüzden “İşlemin hesabını seçin.” hatasıyla duruyordu. Düzeltme, silinen taslak hesabını aktif hesapla eşler ve kayıtta görünen seçimi okur. Yeni işlem taslağı, tutar, müşteri, açıklama, tarih ve belgeler korunarak aktif hesap seçimini izler. Ek hesap seçimi gerekmez. Mevcut işlem düzenlemelerinin özgün hesap ve eski kaydı ezmeyi engelleyen kontrolleri korunur.
 
@@ -22,4 +24,4 @@ Gerçek Release arşivi üretimi, imza/profil/kimlik bağlaması, 15 imzalama te
 
 Onaylı Çoklu Hesap ürünü yeniden gönderilmemiştir. Bir ana hesap ve alt hesaplarının ücretsiz olması, ek ana hesapların tek seferlik kalıcı satın alma olması, fiyat, ülkeler, gizlilik, mağaza adı/arama metinleri ve onaylı on ekran görüntüsü korunur. Veri dönüştürme veya mevcut kayıtları silme işlemi eklenmez.
 
-Güvenli yerel kanıtlar `test-artifacts/income-hotfix-2026-12-04/` altındaki `baseline-reproduction.json`, `binary/verified-proof.json`, `build-processing-proof.json`, `gallery-receipt.json`, `review-submit-receipt.json` ve `ci-status.json` dosyalarıdır. Özel oturumlar ve inceleme iletişim bilgileri dokümana eklenmez.
+Güvenli yerel kanıtlar `test-artifacts/income-hotfix-2026-12-04/` altındaki `baseline-reproduction.json`, `binary/verified-proof.json`, `build-processing-proof.json`, `gallery-receipt.json`, `review-submit-receipt.json`, `review-withdrawal-receipt.json` ve `ci-status.json` dosyalarıdır. Özel oturumlar ve inceleme iletişim bilgileri dokümana eklenmez.

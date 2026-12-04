@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "active": true,
+  "reason": "Kullanıcı, başka düzeltmeler tamamlanana kadar inceleme gönderimlerinin bekletilmesini istedi.",
+  "requestedAt": "2026-12-04",
+  "resumesOnlyWithNewExplicitUserAuthorization": true
+}

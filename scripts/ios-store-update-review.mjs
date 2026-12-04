@@ -26,6 +26,43 @@ const sort = value => Array.isArray(value) ? value.map(sort) : value && typeof v
 const stable = value => JSON.stringify(sort(value)), hash = value => createHash('sha256').update(stable(value)).digest('hex');
 const relation = (row, key) => row?.relationships?.[key]?.data;
 const stateOf = row => row?.attributes?.appVersionState ?? row?.attributes?.appStoreState ?? row?.attributes?.state;
+
+/** Validate policy without reading files or changing any publication state. */
+export function validatePublicationHold(value) {
+  if (value === null) return null; // Older checkouts did not have a hold policy.
+  check(keys(value, ['schemaVersion', 'active', 'reason', 'requestedAt', 'resumesOnlyWithNewExplicitUserAuthorization'])
+    && value.schemaVersion === 1 && typeof value.active === 'boolean'
+    && typeof value.reason === 'string' && value.reason.trim().length > 0 && value.reason.length <= 1000
+    && typeof value.requestedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.requestedAt)
+    && Number.isFinite(Date.parse(value.requestedAt + 'T00:00:00Z'))
+    && new Date(value.requestedAt + 'T00:00:00Z').toISOString().slice(0, 10) === value.requestedAt
+    && value.resumesOnlyWithNewExplicitUserAuthorization === true,
+  'Publication hold policy is invalid; submission is blocked until it is reviewed.');
+  return { ...value };
+}
+
+/** The CLI has no hold override. Read-only inspection and planning stay usable. */
+export function assertPublicationAllowed(path = resolve(ROOT, 'docs/ios/publication-hold.json')) {
+  let fd, policy, observed = false;
+  try {
+    const stat = lstatSync(path);
+    observed = true;
+    check(stat.isFile() && !stat.isSymbolicLink(), 'Publication hold policy must be a regular file.');
+    fd = openSync(path, FS.O_RDONLY | FS.O_NOFOLLOW);
+    const opened = fstatSync(fd);
+    check(opened.isFile() && opened.size <= 65536, 'Publication hold policy is invalid.');
+    policy = validatePublicationHold(JSON.parse(readFileSync(fd, 'utf8')));
+    check(policy !== null, 'Publication hold policy is invalid.');
+  } catch (error) {
+    if (!observed && fd === undefined && error?.code === 'ENOENT') policy = null;
+    else if (error instanceof ReviewError) throw error;
+    else throw new ReviewError('Publication hold policy could not be read; submission is blocked until it is reviewed.');
+  } finally { if (fd !== undefined) closeSync(fd); }
+  check(policy?.active !== true,
+    'App Review submission is paused by the user. Obtain new explicit authorization before submitting again; see docs/ios/PUBLICATION-HOLD.md.');
+  return policy;
+}
+
 function rid(id) { check(typeof id === 'string' && /^[A-Za-z0-9_-]{1,500}={0,2}$/.test(id), 'Invalid Apple resource identifier.'); return encodeURIComponent(id); }
 function keys(value, expected) { return !!value && typeof value === 'object' && !Array.isArray(value) && stable(Object.keys(value).sort()) === stable([...expected].sort()); }
 function owner(row, type, id, key = 'app') { check(relation(row, key)?.type === type && relation(row, key)?.id === id, 'Apple parent relationship could not be verified.'); }
@@ -296,7 +333,9 @@ function releaseInputs() {
   return { metadata: JSON.parse(readFileSync(resolve(root, 'metadata.tr.json'), 'utf8')), notes: readFileSync(resolve(root, 'review-notes.en.txt'), 'utf8'), whatsNew: readFileSync(resolve(root, 'whatsNew.txt'), 'utf8') };
 }
 async function main(args) {
-  const mode = args.shift(); check(['--plan', '--readiness', '--submit', '--inspect'].includes(mode), 'Use --plan, --readiness, --submit or --inspect.'); const options = {};
+  const mode = args.shift(); check(['--plan', '--readiness', '--submit', '--inspect'].includes(mode), 'Use --plan, --readiness, --submit or --inspect.');
+  if (mode === '--submit') assertPublicationAllowed();
+  const options = {};
   check(args.length % 2 === 0, 'Invalid arguments.'); for (let i = 0; i < args.length; i += 2) { check(['--session', '--manifest', '--reviewed-manifest-sha256', '--plan', '--previous-plan', '--output', '--submission-id'].includes(args[i]) && !Object.hasOwn(options, args[i]) && args[i + 1] && !args[i + 1].startsWith('-'), 'Invalid arguments.'); options[args[i]] = args[i + 1]; }
   const required = ['--session', '--output', ...(mode === '--inspect' ? [] : ['--manifest', '--reviewed-manifest-sha256']), ...(mode === '--submit' ? ['--plan'] : [])];
   check(required.every(key => options[key]) && Object.keys(options).every(key => required.includes(key) || mode === '--inspect' && key === '--submission-id' || ['--plan', '--readiness'].includes(mode) && key === '--previous-plan'), 'Missing or unexpected arguments.');

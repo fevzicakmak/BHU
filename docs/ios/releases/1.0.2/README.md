@@ -1,6 +1,6 @@
 # BHU 1.0.2 / build 7.1 kayıt düzeltmesi
 
-**4 Aralık 2026: 1.0.2 / 7.1 Apple incelemesine gönderildi; durum `WAITING_FOR_REVIEW`.** Doğrulanmış kimlikler ve kontrol kapsamı [STATUS.md](STATUS.md) dosyasındadır.
+**4 Aralık 2026: Kullanıcının ek düzeltmeler için bekleme talebi üzerine 1.0.2 / 7.1 incelemeden geri çekildi; durum `DEVELOPER_REJECTED`. Yeniden gönderim için kullanıcının açık talimatı gerekir.** Doğrulanmış kimlikler ve kontrol kapsamı [STATUS.md](STATUS.md) dosyasındadır.
 
 Bu sürüm, hesap silinip yenisi oluşturulduktan sonra taslakta eski hesap kimliğinin kalması nedeniyle gelir ve giderin kaydedilememesi sorununu düzeltir. Kullanıcının açıkça seçtiği aktif hesap yeni işlemde otomatik kullanılır; aynı hesabı formda tekrar seçmesi gerekmez. Tutar, cari, açıklama, tarih ve belge taslağı korunur. Var olan işlem düzenlemelerinin çakışma kontrolü korunur.
 
