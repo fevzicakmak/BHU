@@ -70,7 +70,16 @@ with sync_playwright() as p:
         save(page)
         expect(page.locator('#transaction-form')).to_have_count(0)
         assert len(records(page, backend)) == 1 and records(page, backend)[0]['amountCents'] == 123456
-        done(context, page, errors, backend, 'digit-by-digit TL and comma cents save exactly')
+        expect(page.locator('#tab-content')).to_be_focused()
+        page.wait_for_function('window.scrollY === 0')
+        if backend == 'web':
+            page.locator('.nav-item[data-tab="add"]').tap()
+        else:
+            page.locator('.nav-item[data-tab="add"]').click()
+        expect(page.locator('#transaction-form')).to_have_count(1)
+        expect(page.locator('#form-amount')).to_have_value('')
+        assert len(records(page, backend)) == 1
+        done(context, page, errors, backend, 'digit-by-digit TL saves exactly and touch navigation works after returning to list')
 
         context, page, errors = open_app(backend)
         amount = page.locator('#form-amount')

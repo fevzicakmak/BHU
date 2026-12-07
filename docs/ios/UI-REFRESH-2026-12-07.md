@@ -2,7 +2,7 @@
 
 Kullanıcının istediği düzenlemeler kaynakta tamamlandı. Yayın bekletmesi aktiftir; yeni açık gönderim talimatı olmadan App Review gönderimi yapılmaz.
 
-- “Kaydet ve devam et” düğmesi ve ayrı kayıt-devam akışı kaldırıldı. Tek gelir/gider kayıt düğmesi ve Ctrl/Cmd+Enter bir kayıt oluşturup listeye döner.
+- “Kaydet ve devam et” düğmesi ve ayrı kayıt-devam akışı kaldırıldı. Tek gelir/gider kayıt düğmesi ve Ctrl/Cmd+Enter bir kayıt oluşturup listeye döner. Kayıt sonrasında odak ve kaydırma konumu liste başına alınır; WebKit'te uzun formun eski kaydırma konumunun alt sekmelere dokunmayı engellemesi de giderilir.
 - İşlem formundaki hesap listesi ve arama düğmesi kaldırıldı. Yeni işlemler üst menüde seçili aktif hesaba kaydedilir. Hesap değişirken tutar, tarih, cari, açıklama ve belgeler korunur. Mevcut bir işlem düzenlenirken özgün hesap ve çakışma kontrolü korunur; hesap taşıma ayrı işlem olarak kalır.
 - İstatistik ayrıntı kartı ve sekmesi kaldırıldı. Alt gezinme üç sekmedir. Gelir/gider/bakiye toplamları korunur.
 - Görünen “Hesap ağ şeması” metinleri “Alt/üst hesap şeması” oldu.

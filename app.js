@@ -406,6 +406,8 @@ async function saveTransaction() {
   draft = blankDraft(snapshot.kasaId);
   currentTab = 'list';
   render();
+  $('#tab-content').focus({ preventScroll: true });
+  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   toast(snapshot.id ? 'Değişiklikler kaydedildi' : 'İşlem kaydedildi');
 }
 function moveModal(type, sourceId, deleting = false) {
