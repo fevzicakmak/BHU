@@ -123,6 +123,7 @@ class TransactionAccountTests(unittest.TestCase):
     def select_active(self, page, account_id):
         page.locator('#account-menu-button').click()
         page.locator(f'.account-select[data-select-account="{account_id}"]').click()
+        page.wait_for_function('(id) => state.activeKasaId === id && !saving', arg=account_id)
 
     def assert_entry(self, page, backend, account_id, transaction_type='income', description='Korunacak açıklama'):
         rows = self.data(page, backend)['transactions']
@@ -242,6 +243,8 @@ class TransactionAccountTests(unittest.TestCase):
                 page = self.open_app(backend, fixture())
                 self.open_entry(page)
                 self.select_active(page, 'b')
+                expect(page.locator('#form-account-label')).to_contain_text('Alt hesap')
+                expect(page.locator('#form-amount')).to_be_enabled()
                 page.locator('#form-amount').focus()
                 page.keyboard.press('Control+Enter')
                 expect(page.locator('#transaction-form')).to_have_count(0)
