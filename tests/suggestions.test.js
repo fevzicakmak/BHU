@@ -21,6 +21,14 @@ test('account scope excludes unrelated accounts but permits explicitly included 
   assert.equal(collect(list).length, 1);
   assert.equal(collect(list, { accountIds: ['a', 'b'] }).length, 2);
 });
+test('customer completion uses saved income and expense names, without inventing common customers', () => {
+  const list = [tx('income', { customerName: 'Gelir müşterisi' }), tx('expense', { type: 'expense', customerName: 'Gider carisi' })];
+  for (const type of ['income', 'expense']) {
+    const result = collect(list, { type, common: ['Hazır açıklama'] });
+    assert.deepEqual(new Set(result.map(item => item.value)), new Set(['Gelir müşterisi', 'Gider carisi']));
+  }
+  assert.deepEqual(collect([], { common: ['Hazır açıklama'] }), []);
+});
 test('description suggestions respect transaction type and prioritize the selected customer', () => {
   const list = [tx('1'), tx('2', { type: 'expense', description: 'Kargo' }), tx('3', { customerName: 'Ali', description: 'Danışmanlık' })];
   const result = collect(list, { field: 'description', customerName: 'ipek cagri' });

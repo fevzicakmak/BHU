@@ -159,7 +159,7 @@ function render() {
   }
   $('#summary').innerHTML = account ? summaryHTML(txs) : '';
   $('#summary-caption').textContent = !account ? '' : currentTab === 'list' ? 'Listelenen işlemlerin toplamı · Dahil edilen alt hesaplarla birlikte' : 'Hesabın tüm dönem toplamı · Dahil edilen alt hesaplarla birlikte';
-  $('#tab-content').innerHTML = currentTab === 'list' ? listHTML(txs, filterError) : currentTab === 'add' ? formHTML() : currentTab === 'stats' ? statsHTML(txs) : networkHTML();
+  $('#tab-content').innerHTML = currentTab === 'list' ? listHTML(txs, filterError) : currentTab === 'add' ? formHTML() : networkHTML();
   const menu = $('#account-menu');
   if (!menu.classList.contains('hidden')) menu.innerHTML = accountMenuHTML();
   updateSaveButtons();
@@ -176,7 +176,7 @@ function filterHTML() {
     <div class="search-line"><div class="input-wrap"><span class="input-icon" aria-hidden="true">⌕</span><input id="search-input" data-autocomplete="search" autocomplete="off" name="transaction-search" aria-label="İşlemlerde ara" value="${esc(filters.searchText)}" placeholder="Cari veya açıklama ara…" type="search"></div><button class="icon-button ${filterExpanded || active ? 'active' : ''}" data-action="toggle-filters" aria-label="Filtreler" aria-expanded="${filterExpanded}">☷</button></div>
     ${filterExpanded ? `<div class="filters"><div class="quick-dates">${[['all', 'Tüm dönem'], ['today', 'Bugün'], ['month', 'Bu ay']].map(([key, label]) => `<button data-action="quick-date" data-range="${key}">${label}</button>`).join('')}</div>
     <div class="filter-block"><span class="field-label">İşlem türü</span><div class="segmented">${[['all', 'Tümü'], ['income', 'Gelir'], ['expense', 'Gider']].map(([key, label]) => `<button data-filter-type="${key}" class="${filters.type === key ? 'selected' : ''}" aria-pressed="${filters.type === key}">${label}</button>`).join('')}</div></div>
-    <div class="filter-grid">${[['start-date', 'Başlangıç', 'date', filters.startDate], ['end-date', 'Bitiş', 'date', filters.endDate], ['min-amount', 'Min. tutar (₺)', 'text', filters.minAmount], ['max-amount', 'Maks. tutar (₺)', 'text', filters.maxAmount]].map(([id, label, type, value]) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" autocomplete="off" type="${type}" ${type === 'text' ? 'inputmode="decimal" placeholder="0,00"' : ''} value="${esc(value)}"></div>`).join('')}</div>
+    <div class="filter-grid">${[['start-date', 'Başlangıç', 'date', filters.startDate], ['end-date', 'Bitiş', 'date', filters.endDate], ['min-amount', 'Min. tutar (₺)', 'text', filters.minAmount], ['max-amount', 'Maks. tutar (₺)', 'text', filters.maxAmount]].map(([id, label, type, value]) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" autocomplete="off" type="${type}" ${type === 'text' ? 'data-money-input inputmode="decimal" placeholder="0,00"' : ''} value="${esc(value)}"></div>`).join('')}</div>
     <div class="filter-block"><span class="field-label">Gruplama</span><div class="segmented four">${[['none', 'Yok'], ['daily', 'Günlük'], ['monthly', 'Aylık'], ['yearly', 'Yıllık']].map(([key, label]) => `<button data-group-by="${key}" class="${groupBy === key ? 'selected' : ''}" aria-pressed="${groupBy === key}">${label}</button>`).join('')}</div></div>${active ? '<button class="clear-filters" data-action="clear-filters">Filtreleri temizle</button>' : ''}</div>` : ''}</div>`;
 }
 function groupLabel(key) {
@@ -201,17 +201,20 @@ function transactionHTML(t) {
   return `<button class="tx-row" data-tx-id="${esc(t.id)}"><span class="tx-icon ${t.type}" aria-hidden="true">${t.type === 'income' ? '↗' : '↘'}</span><span class="tx-body"><span class="tx-main"><strong class="tx-title">${esc(t.customerName || t.description || (t.type === 'income' ? 'Gelir' : 'Gider'))}</strong><strong class="tx-amount ${t.type}-text">${t.type === 'income' ? '+' : '−'}${money(t.amountCents)}</strong></span><span class="tx-sub"><span class="tx-meta">${esc(meta)}${t.attachments.length ? `<span class="attachment-badge">${t.attachments.length} belge</span>` : ''}</span></span></span></button>`;
 }
 function formHTML() {
-  if (!state.kasalar.some(account => account.id === draft.kasaId)) draft.kasaId = state.activeKasaId;
+  if (!draft.id) draft.kasaId = state.activeKasaId;
+  const account = state.kasalar.find(item => item.id === draft.kasaId);
+  const formatted = Core.formatMoneyInput(draft.amount);
+  if (formatted.accepted) draft.amount = formatted.value;
   return `<form id="transaction-form" class="panel form-panel" novalidate>
-    <div class="form-heading"><div><p class="eyebrow">KASA HAREKETİ</p><h2>${draft.id ? 'İşlemi düzenle' : 'Yeni işlem'}</h2></div>${draft.dirty || draft.id ? '<button type="button" class="link-button" data-action="reset-draft">Yeni işlem</button>' : ''}</div>
+    <div class="form-heading"><div><p class="eyebrow">KASA HAREKETİ</p><h2>${draft.id ? 'İşlemi düzenle' : 'Yeni işlem'}</h2><p id="form-account-label" class="field-hint">Kayıt hesabı: ${esc(account?.name || 'Hesap bulunamadı')}</p></div>${draft.dirty || draft.id ? '<button type="button" class="link-button" data-action="reset-draft">Yeni işlem</button>' : ''}</div>
     <div class="form-body"><div class="type-toggle">${[['income', '＋ Gelir'], ['expense', '− Gider']].map(([type, label]) => `<button type="button" data-form-type="${type}" class="${draft.type === type ? `selected ${type}` : ''}" aria-pressed="${draft.type === type}">${label}</button>`).join('')}</div>
-    <div class="field amount-field"><label for="form-amount">Tutar (₺) <span aria-hidden="true">*</span></label><div class="amount-entry"><span aria-hidden="true">₺</span><input id="form-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" required maxlength="20" placeholder="0,00" value="${esc(draft.amount)}" aria-describedby="amount-help form-error"><button type="button" class="calc-trigger" data-action="open-calculator" aria-label="Hesap makinesini aç">⌗</button></div><p id="amount-help" class="field-hint">Tutarı yazın; hesaplamak için sağdaki simgeyi kullanın.</p></div>
-    <div class="form-grid"><div class="field"><label for="form-account">İşlemin hesabı</label><select id="form-account" name="account" data-searchable="İşlemin hesabı" aria-describedby="account-help" required>${accountOptions(draft.kasaId)}</select><p id="account-help" class="field-hint">${draft.id ? 'İşlem bu hesaba kaydedilir.' : 'Aktif hesap otomatik seçilir; tekrar seçmeniz gerekmez.'}</p></div><div class="field"><label for="form-date">Tarih *</label><input id="form-date" name="transaction-date" autocomplete="off" type="date" min="1900-01-01" max="9999-12-31" required value="${esc(draft.date)}"><div class="date-shortcuts"><button type="button" data-action="form-date" data-offset="0">Bugün</button><button type="button" data-action="form-date" data-offset="-1">Dün</button></div></div></div>
-    <div class="field"><label for="form-customer">Cari / müşteri <span class="optional">isteğe bağlı</span></label><input id="form-customer" name="customerName" data-autocomplete="customerName" list="customer-suggestions" maxlength="200" autocomplete="off" value="${esc(draft.customerName)}" placeholder="Müşteri veya cari adı"><datalist id="customer-suggestions">${suggestions('customerName').map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist></div>
+    <div class="field amount-field"><label for="form-amount">Tutar (₺) <span aria-hidden="true">*</span></label><div class="amount-entry"><span aria-hidden="true">₺</span><input id="form-amount" data-money-input name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="0,00" value="${esc(draft.amount)}" aria-describedby="amount-help form-error"><button type="button" class="calc-trigger" data-action="open-calculator" aria-label="Hesap makinesini aç">⌗</button></div><p id="amount-help" class="field-hint">Tutar yazdıkça biçimlenir (1.234,00). Kuruş için virgül kullanın.</p></div>
+    <div class="field"><label for="form-date">Tarih *</label><input id="form-date" name="transaction-date" autocomplete="off" type="date" min="1900-01-01" max="9999-12-31" required value="${esc(draft.date)}"><div class="date-shortcuts"><button type="button" data-action="form-date" data-offset="0">Bugün</button><button type="button" data-action="form-date" data-offset="-1">Dün</button></div></div>
+    <div class="field"><label for="form-customer">Cari / müşteri <span class="optional">isteğe bağlı</span></label><div class="customer-autocomplete"><input id="form-customer" name="customerName" data-autocomplete="customerName" list="customer-suggestions" maxlength="200" autocomplete="off" value="${esc(draft.customerName)}" placeholder="Müşteri veya cari adı"><button type="button" class="customer-history-trigger" data-autocomplete-customer="form-customer" aria-label="Önceki cari ve müşteriler" title="Önceki cari ve müşteriler">⌕</button></div><datalist id="customer-suggestions">${suggestions('customerName').map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist></div>
     <div class="field"><label for="form-description">Açıklama <span class="optional">isteğe bağlı</span></label><input id="form-description" name="description" data-autocomplete="description" list="description-suggestions" maxlength="2000" autocomplete="off" value="${esc(draft.description)}" placeholder="İşlem ne içindi?"><datalist id="description-suggestions">${suggestions('description').map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist><div id="description-chips" class="suggestion-chips">${descriptionChips()}</div></div>
     <details class="attachment-section" ${draft.attachments.length ? 'open' : ''}><summary>⌕ Belge veya fotoğraf ekle <span>${draft.attachments.length ? `(${draft.attachments.length})` : 'isteğe bağlı'}</span></summary><div class="attachment-body"><label class="upload-label" for="file-input">＋ Dosya seç</label><input id="file-input" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.pdf,.doc,.docx,.xls,.xlsx,.txt"><p class="field-hint">Yeni dosya başına en fazla 1 MB. Büyük fotoğrafları eklemeden önce küçültün.</p><div id="form-attachments" class="attachment-list">${attachmentsHTML(draft.attachments, true)}</div><p id="file-error" class="inline-error" role="alert" tabindex="-1"></p></div></details>
     <p id="form-error" class="inline-error" role="alert" tabindex="-1"></p></div>
-    <div class="form-footer"><p id="draft-status" class="field-hint"></p><div class="form-save-actions"><button type="submit" class="primary-button ${draft.type === 'expense' ? 'expense' : ''}" data-save>${draft.id ? 'Değişiklikleri kaydet' : draft.type === 'income' ? 'Geliri kaydet' : 'Gideri kaydet'}</button>${!draft.id ? '<button type="submit" class="secondary-button" name="saveAnother" value="yes" data-save>Kaydet ve devam et</button>' : ''}</div></div></form>`;
+    <div class="form-footer"><p id="draft-status" class="field-hint"></p><div class="form-save-actions"><button type="submit" class="primary-button ${draft.type === 'expense' ? 'expense' : ''}" data-save>${draft.id ? 'Değişiklikleri kaydet' : draft.type === 'income' ? 'Geliri kaydet' : 'Gideri kaydet'}</button></div></div></form>`;
 }
 function entrySuggestions(field, query = '', limit = 8) {
   if (suggestionState !== state) { suggestionIndexes.clear(); suggestionState = state; }
@@ -237,16 +240,9 @@ function refreshEntrySuggestions() {
 function attachmentsHTML(files, removable) {
   return files.map(a => `<div class="attachment">${['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(a.type) ? `<img src="${esc(a.url)}" alt="" loading="lazy">` : '<span class="attachment-icon" aria-hidden="true">▤</span>'}<span class="attachment-info"><strong>${esc(a.name)}</strong><small>${(a.size / 1024).toFixed(1)} KB</small></span>${removable ? `<button type="button" class="close-button" data-remove-attachment="${esc(a.id)}" aria-label="${esc(a.name)} belgesini kaldır">×</button>` : `<button type="button" class="link-button" data-download-attachment="${esc(a.id)}">İndir</button>`}</div>`).join('');
 }
-function statsHTML(txs) {
-  const inc = txs.filter(t => t.type === 'income'), exp = txs.filter(t => t.type === 'expense');
-  const avg = list => list.length ? money(Math.round(Core.safeSum(list.map(t => t.amountCents)) / list.length)) : '—';
-  const max = list => list.length ? money(list.reduce((amount, t) => Math.max(amount, t.amountCents), 0)) : '—';
-  const rows = [['Toplam işlem', txs.length], ['Gelir işlemi', inc.length], ['Gider işlemi', exp.length], ['Ortalama gelir', avg(inc)], ['Ortalama gider', avg(exp)], ['En büyük gelir', max(inc)], ['En büyük gider', max(exp)]];
-  return `<div class="panel panel-pad"><h2 class="section-title">Hesap istatistikleri</h2><p class="field-hint">Tüm dönem · Dahil edilen alt hesaplarla birlikte</p><div class="stats-detail">${rows.map(([label, value]) => `<div class="stats-line"><span>${label}</span><strong>${value}</strong></div>`).join('')}</div></div>`;
-}
 function networkHTML() {
   const roots = state.kasalar.filter(k => !k.parentId);
-  return `<div class="panel network-panel" data-drop-root><div class="network-title"><div><h2 class="section-title">⌘ Hesap ağ şeması <small>${state.kasalar.length} hesap</small></h2><p>Kartın üst kısmından tutup sürükleyin; yeşil hedefe bırakın.<br>Telefonda ⠿ düğmesine dokunup hedef hesabı seçebilirsiniz.</p></div><button class="primary-button" style="width:auto" data-action="add-account">＋ Ana hesap</button></div><p id="account-drag-help" class="sr-only">Hesabı sürükleyin veya taşı düğmesine basıp bir hedef seçin. Klavyede ok tuşlarıyla hedef seçin, Enter ile bırakın, Escape ile iptal edin.</p><div class="tree">${roots.map(treeNodeHTML).join('') || '<div class="network-empty"><span class="empty-icon">⌂</span><h2>Kasalarınızı tek yerde takip edin</h2><p>Bir ana hesap oluşturun, gerekiyorsa alt hesaplar ekleyin.</p><button class="primary-button" data-action="add-account">İlk hesabımı oluştur</button></div>'}</div>${roots.length ? '<div class="root-drop-hint" data-root-drop-area>Ana hesap yapmak için buraya bırakın</div>' : ''}</div>`;
+  return `<div class="panel network-panel" data-drop-root><div class="network-title"><div><h2 class="section-title">⌘ Alt/üst hesap şeması <small>${state.kasalar.length} hesap</small></h2><p>Kartın üst kısmından tutup sürükleyin; yeşil hedefe bırakın.<br>Telefonda ⠿ düğmesine dokunup hedef hesabı seçebilirsiniz.</p></div><button class="primary-button" style="width:auto" data-action="add-account">＋ Ana hesap</button></div><p id="account-drag-help" class="sr-only">Hesabı sürükleyin veya taşı düğmesine basıp bir hedef seçin. Klavyede ok tuşlarıyla hedef seçin, Enter ile bırakın, Escape ile iptal edin.</p><div class="tree">${roots.map(treeNodeHTML).join('') || '<div class="network-empty"><span class="empty-icon">⌂</span><h2>Kasalarınızı tek yerde takip edin</h2><p>Bir ana hesap oluşturun, gerekiyorsa alt hesaplar ekleyin.</p><button class="primary-button" data-action="add-account">İlk hesabımı oluştur</button></div>'}</div>${roots.length ? '<div class="root-drop-hint" data-root-drop-area>Ana hesap yapmak için buraya bırakın</div>' : ''}</div>`;
 }
 function treeNodeHTML(k) {
   const children = state.kasalar.filter(child => child.parentId === k.id);
@@ -381,16 +377,19 @@ function editTransaction(t) {
   render();
   $('#form-amount').focus();
 }
-async function saveTransaction(another) {
-  if (filePending) return;
-  const account = $('#form-account');
-  if (account) draft.kasaId = account.value;
+async function saveTransaction() {
+  if (saving || filePending) return;
+  for (const [id, field] of Object.entries(draftFields)) {
+    const input = document.getElementById(id);
+    if (input) draft[field] = input.value;
+  }
+  if (!draft.id) draft.kasaId = state.activeKasaId;
   const snapshot = copyData(draft);
   let amountCents;
   try {
     amountCents = Core.parseCents(snapshot.amount);
     if (!Core.validDate(snapshot.date)) throw new Error('Geçerli bir işlem tarihi seçin.');
-    if (!state.kasalar.some(k => k.id === snapshot.kasaId)) throw new Error('İşlemin hesabını seçin.');
+    if (!state.kasalar.some(k => k.id === snapshot.kasaId)) throw new Error(snapshot.id ? 'Bu işlemin hesabı artık bulunamıyor. Güncel kaydı yeniden açın.' : 'Önce üst menüden aktif bir hesap seçin.');
   } catch (error) { showError(error, '#form-error'); return; }
   const okay = await commit(next => {
     const tx = { id: snapshot.id || uid(), kasaId: snapshot.kasaId, type: snapshot.type, amountCents,
@@ -405,11 +404,9 @@ async function saveTransaction(another) {
   }, { render: false, errorTarget: '#form-error' });
   if (!okay) return;
   draft = blankDraft(snapshot.kasaId);
-  if (another) { draft.type = snapshot.type; draft.date = snapshot.date; }
-  currentTab = another ? 'add' : 'list';
+  currentTab = 'list';
   render();
   toast(snapshot.id ? 'Değişiklikler kaydedildi' : 'İşlem kaydedildi');
-  if (another) $('#form-amount').focus();
 }
 function moveModal(type, sourceId, deleting = false) {
   const tx = type === 'transaction' ? state.transactions.find(t => t.id === sourceId) : null;
@@ -478,12 +475,18 @@ async function inspectImport(file) {
 }
 function calculatorModal() {
   calc = { display: '0', previous: null, operation: null, overwrite: false };
-  openModal('Hesap makinesi', `<output id="calc-display" class="calculator-display" aria-live="polite">0</output><div class="keypad">${['C', '⌫', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', ',', '='].map((key, i) => `<button type="button" class="${i === 16 ? 'wide' : ''} ${[3, 7, 11, 15, 18].includes(i) ? 'op' : ''}" data-calc="${key}">${key}</button>`).join('')}</div><p id="calc-error" class="inline-error" role="alert" tabindex="-1"></p><button class="primary-button" data-action="use-calculator">Tutarı forma aktar</button>`);
+  openModal('Hesap makinesi', `<output id="calc-display" class="calculator-display" aria-live="polite">0,00</output><div class="keypad">${['C', '⌫', '%', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', ',', '='].map((key, i) => `<button type="button" class="${i === 16 ? 'wide' : ''} ${[3, 7, 11, 15, 18].includes(i) ? 'op' : ''}" data-calc="${key}">${key}</button>`).join('')}</div><p id="calc-error" class="inline-error" role="alert" tabindex="-1"></p><button class="primary-button" data-action="use-calculator">Tutarı forma aktar</button>`);
 }
 function evaluate(a, b, op) {
   a = Number(a); b = Number(b);
   const result = op === '+' ? a + b : op === '−' ? a - b : op === '×' ? a * b : b === 0 ? NaN : a / b;
   return Number.isFinite(result) && Math.abs(result) <= Core.MAX_CENTS / 100 ? String(Number(result.toPrecision(15))) : 'Hata';
+}
+function calculatorDisplay(value) {
+  if (value === 'Hata') return value;
+  if (!/^-?\d+(?:\.\d*)?$/.test(value)) return new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 15 }).format(Number(value));
+  const [whole, fraction = ''] = value.split('.');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + fraction.padEnd(2, '0');
 }
 function calculatorAction(key) {
   if (key === 'C') calc = { display: '0', previous: null, operation: null, overwrite: false };
@@ -499,7 +502,7 @@ function calculatorAction(key) {
     if (calc.overwrite || calc.display === 'Hata') { calc.display = char === '.' ? '0.' : char; calc.overwrite = false; }
     else if (char !== '.' || !calc.display.includes('.')) calc.display = calc.display === '0' && char !== '.' ? char : calc.display.length < 18 ? calc.display + char : calc.display;
   }
-  $('#calc-display').textContent = calc.display.replace('.', ',');
+  $('#calc-display').textContent = calculatorDisplay(calc.display);
   $('#calc-error').textContent = '';
 }
 function setDraftField(field, value) { draft[field] = value; draft.dirty = true; updateSaveButtons(); }
@@ -584,7 +587,7 @@ async function handleAction(button) {
     if (!Number.isFinite(result) || result <= 0 || result > Core.MAX_CENTS / 100) { showError(new Error('Geçerli, pozitif bir sonuç hesaplayın.'), '#calc-error'); return; }
     const rounded = Core.roundCents(result);
     if (rounded <= 0) { showError(new Error('Sonuç en az 0,01 TL olmalı.'), '#calc-error'); return; }
-    setDraftField('amount', Core.centsInput(rounded));
+    setDraftField('amount', Core.formatMoneyInput(Core.centsInput(rounded)).value);
     closeModal(); if ($('#form-amount')) { $('#form-amount').value = draft.amount; $('#form-amount').focus(); }
     toast('Sonuç en yakın kuruşa yuvarlanarak aktarıldı');
   } else if (action === 'export-data') await exportData();
@@ -624,7 +627,7 @@ async function selectAccount(id) {
   if (await commit(next => { next.activeKasaId = id; }, { render: false })) {
     if (!draft.id) draft.kasaId = id;
     closeAccountMenu(); render();
-    if (currentTab === 'add' && draft.kasaId !== id) toast('Taslak korundu. Kaydedilecek hesabı formdan seçebilirsiniz.');
+    if (currentTab === 'add' && draft.kasaId !== id) toast('Düzenlenen işlem kendi hesabında korunur.');
   }
 }
 async function reloadExternalData() {
@@ -681,15 +684,65 @@ document.addEventListener('click', async event => {
 document.addEventListener('submit', async event => {
   event.preventDefault();
   try {
-    if (event.target.id === 'transaction-form') await saveTransaction(event.submitter?.name === 'saveAnother');
+    if (event.target.id === 'transaction-form') await saveTransaction();
     if (event.target.id === 'account-form') await saveAccount(event.target);
     if (event.target.id === 'move-form') await saveMove(event.target);
   } catch (error) { showError(error); }
 });
-const draftFields = { 'form-amount': 'amount', 'form-customer': 'customerName', 'form-description': 'description', 'form-date': 'date', 'form-account': 'kasaId' };
+const draftFields = { 'form-amount': 'amount', 'form-customer': 'customerName', 'form-description': 'description', 'form-date': 'date' };
 const filterFields = { 'search-input': 'searchText', 'start-date': 'startDate', 'end-date': 'endDate', 'min-amount': 'minAmount', 'max-amount': 'maxAmount' };
+const moneyInputError = 'Tutarı 1.234,56 biçiminde, en fazla iki kuruş hanesiyle yazın.';
+function isMoneyInput(input) { return input instanceof HTMLInputElement && input.hasAttribute('data-money-input'); }
+function normalizeMoneyInput(input) {
+  const formatted = Core.formatMoneyInput(input.value, input.selectionStart, input.selectionEnd);
+  if (formatted.accepted) {
+    input.value = formatted.value;
+    input.setSelectionRange(formatted.selectionStart, formatted.selectionEnd);
+    input.removeAttribute('aria-invalid');
+    if ($('#form-error')?.textContent === moneyInputError) $('#form-error').textContent = '';
+  } else {
+    input.setAttribute('aria-invalid', 'true');
+    if (input.id === 'form-amount') $('#form-error').textContent = moneyInputError;
+  }
+  return formatted.accepted;
+}
+function applyMoneyInput(input, formatted) {
+  input.value = formatted.value;
+  input.setSelectionRange(formatted.selectionStart, formatted.selectionEnd);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('beforeinput', event => {
+  const input = event.target;
+  if (!isMoneyInput(input) || event.isComposing || !event.cancelable) return;
+  if (!['insertText', 'insertReplacementText', 'deleteContentBackward', 'deleteContentForward', 'deleteByCut'].includes(event.inputType)) return;
+  const formatted = Core.editMoneyInput(input.value, input.selectionStart, input.selectionEnd, { inputType: event.inputType, data: event.data });
+  // Invalid input remains visible and fails validation; never save an older
+  // amount after silently discarding what the user tried to enter.
+  if (!formatted.accepted) return;
+  event.preventDefault();
+  applyMoneyInput(input, formatted);
+}, true);
+document.addEventListener('paste', event => {
+  const input = event.target;
+  if (!isMoneyInput(input) || !event.clipboardData || !event.cancelable) return;
+  const data = event.clipboardData.getData('text/plain');
+  const start = input.selectionStart, end = input.selectionEnd;
+  const formatted = Core.editMoneyInput(input.value, start, end, { inputType: 'insertFromPaste', data });
+  event.preventDefault();
+  if (formatted.accepted) applyMoneyInput(input, formatted);
+  else {
+    // Keep malformed text complete and visible. Native maxlength truncation
+    // could otherwise turn a rejected paste into a different valid amount.
+    const value = input.value.slice(0, start) + data + input.value.slice(end);
+    applyMoneyInput(input, { value, selectionStart: start + data.length, selectionEnd: start + data.length });
+  }
+});
+document.addEventListener('compositionend', event => {
+  if (isMoneyInput(event.target)) event.target.dispatchEvent(new Event('input', { bubbles: true }));
+});
 document.addEventListener('input', event => {
   const el = event.target;
+  if (isMoneyInput(el) && !event.isComposing) normalizeMoneyInput(el);
   if (draftFields[el.id]) setDraftField(draftFields[el.id], el.value);
   if (filterFields[el.id]) { filters[filterFields[el.id]] = el.value; preserveFocusRender(); }
 });
@@ -697,7 +750,7 @@ document.addEventListener('change', async event => {
   const el = event.target;
   if (draftFields[el.id]) {
     setDraftField(draftFields[el.id], el.value);
-    if (el.id === 'form-account' || el.id === 'form-customer') refreshEntrySuggestions();
+    if (el.id === 'form-customer') refreshEntrySuggestions();
   }
   if (el.id === 'file-input') await readAttachments(el.files);
   if (el.id === 'import-input') { importCheckpoint = false; await inspectImport(el.files[0]); if (el.isConnected) el.value = ''; }
@@ -720,7 +773,7 @@ document.addEventListener('keydown', event => {
     const mapped = { '*': '×', '/': '÷', '-': '−', '.': ',', Enter: '=', Backspace: '⌫', Delete: 'C' }[event.key] || event.key;
     if (/^\d$/.test(mapped) || ['×', '÷', '−', '+', ',', '=', '⌫', 'C', '%'].includes(mapped)) { event.preventDefault(); calculatorAction(mapped); }
   }
-  if (!modal && currentTab === 'add' && (event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); saveTransaction(false); }
+  if (!modal && currentTab === 'add' && (event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); saveTransaction(); }
 });
 window.addEventListener('storage', event => {
   if (device.isNative || (event.key !== STORAGE_KEY && event.key !== null)) return;

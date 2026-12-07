@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'test-artifacts' / 'gallery-browser-diagnostics'
 SOURCES = ['app.js', 'core.js', 'styles.css', 'index.html', 'native.js', 'autocomplete.js', 'suggestions.js', 'drag.js']
-VIEWS = ['list', 'entry', 'stats', 'settings']
+VIEWS = ['list', 'entry', 'settings']
 EXPORT = """
 import { fixture, galleryAutomation, prepareHarness } from './scripts/ios-app-store-screenshots.mjs';
 const [family,view]=process.argv.slice(1);
@@ -110,7 +110,7 @@ def run():
     report = {'diagnosticOnly': True, 'nativeSimulator': False, 'nativeBridgeStubbed': True, 'suitableForAppStoreUpload': False,
               'productionSourceSHA256Before': before, 'productionSourceSHA256After': digests(), 'results': results}
     (OUTPUT / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
-    print('PASS all eight diagnostic scene geometries; production source unchanged. Native macOS capture is still required.')
+    print('PASS all six diagnostic scene geometries; production source unchanged. Native macOS capture is still required.')
 
 
 if __name__ == '__main__':

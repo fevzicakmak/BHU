@@ -64,6 +64,12 @@ class TransactionAccountTests(unittest.TestCase):
         print(f'Completed {cls.completed_scenarios} transaction-account scenarios.', flush=True)
 
     def open_app(self, backend, value):
+        # Each subtest models one visible application. Retaining the previous
+        # WebKit page can route platform focus between two synthetic windows.
+        previous = getattr(self, '_scenario_context', None)
+        if previous is not None:
+            previous.close()
+            self._scenario_context = None
         if backend == 'web':
             context, page = web_checks.setup(
                 self.browser, seed=copy.deepcopy(value), viewport={'width': 393, 'height': 852},
@@ -72,6 +78,10 @@ class TransactionAccountTests(unittest.TestCase):
             context, page = native_checks.setup_native(self.browser, value=copy.deepcopy(value))
             page.set_viewport_size({'width': 393, 'height': 852})
         self.addCleanup(context.close)
+        self._scenario_context = context
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        self.addCleanup(lambda: self.assertEqual(errors, [], 'Unhandled application errors'))
         if BASELINE_APP is not None:
             context.route('https://bhu.test/app.js*', lambda route: route.fulfill(
                 body=BASELINE_APP, content_type='text/javascript'))
@@ -87,7 +97,7 @@ class TransactionAccountTests(unittest.TestCase):
         return helper(page, name)
 
     def open_entry(self, page, transaction_type='income', dirty=True):
-        page.locator('[data-tab="add"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
         if transaction_type != 'income':
             page.locator(f'[data-form-type="{transaction_type}"]').click()
         if dirty:
@@ -95,11 +105,24 @@ class TransactionAccountTests(unittest.TestCase):
             page.locator('#form-customer').fill('Örnek cari')
             page.locator('#form-description').fill('Korunacak açıklama')
             page.locator('#form-date').fill('2026-12-03')
+            # Verify the setup itself before testing persistence. A failed
+            # browser fill must not be mistaken for a successful data-entry
+            # precondition followed by lost saved content.
+            expect(page.locator('#form-amount')).to_have_value('1.250,50')
+            expect(page.locator('#form-customer')).to_have_value('Örnek cari')
+            expect(page.locator('#form-description')).to_have_value('Korunacak açıklama')
+            expect(page.locator('#form-date')).to_have_value('2026-12-03')
 
-    def save(self, page, continuing=False):
-        selector = 'button[name="saveAnother"]' if continuing else '#transaction-form button[type="submit"]'
-        page.locator(selector).first.click()
+    def save(self, page):
+        expect(page.locator('#form-account')).to_have_count(0)
+        expect(page.locator('button[name="saveAnother"]')).to_have_count(0)
+        expect(page.locator('#transaction-form button[type="submit"]')).to_have_count(1)
+        page.locator('#transaction-form button[type="submit"]').click()
         page.wait_for_function("() => !document.querySelector('[data-save]:disabled')")
+
+    def select_active(self, page, account_id):
+        page.locator('#account-menu-button').click()
+        page.locator(f'.account-select[data-select-account="{account_id}"]').click()
 
     def assert_entry(self, page, backend, account_id, transaction_type='income', description='Korunacak açıklama'):
         rows = self.data(page, backend)['transactions']
@@ -115,88 +138,122 @@ class TransactionAccountTests(unittest.TestCase):
     def done(self, backend, scenario):
         type(self).completed_scenarios += 1
         print(f'PASS {backend}: {scenario}', flush=True)
+        self._scenario_context.close()
+        self._scenario_context = None
+
+    def test_removed_controls_and_renamed_three_tab_navigation(self):
+        for backend in BACKENDS:
+            with self.subTest(backend=backend):
+                page = self.open_app(backend, fixture())
+                expect(page.locator('.bottom-nav .nav-item')).to_have_count(3)
+                expect(page.locator('[data-tab="stats"]')).to_have_count(0)
+                expect(page.locator('.stats-detail, .stats-line')).to_have_count(0)
+                expect(page.locator('.network-title')).to_contain_text('Alt/üst hesap şeması')
+                expect(page.locator('[data-tab="network"]')).to_have_text('⌘Alt/üst hesap şeması')
+                expect(page.locator('header [data-action="open-flow"]')).to_have_attribute('title', 'Alt/üst hesap şeması')
+                expect(page.locator('header [data-action="open-flow"]')).to_have_attribute('aria-label', 'Alt/üst hesap şemasını aç')
+                self.open_entry(page)
+                expect(page.locator('#form-account')).to_have_count(0)
+                expect(page.locator('[data-autocomplete-select="form-account"]')).to_have_count(0)
+                expect(page.locator('button[name="saveAnother"]')).to_have_count(0)
+                expect(page.locator('#form-account-label')).to_contain_text('Ana hesap')
+                self.done(backend, 'three tabs and requested removals/rename')
 
     def test_clean_deleted_account_uses_replacement_without_reselection(self):
         for backend in BACKENDS:
-            for continuing in (False, True):
-                with self.subTest(backend=backend, continuing=continuing):
+            for transaction_type in ('income', 'expense'):
+                with self.subTest(backend=backend, transaction_type=transaction_type):
                     page = self.open_app(backend, native_checks.seed([('a', 'Eski hesap', None)]))
                     self.open_entry(page, dirty=False)
                     page.locator('[data-tab="network"]').click()
                     page.locator('[data-drag-id="a"] [data-action="delete-account"]').click()
                     replacement = self.create_account(page, backend, 'Yeni hesap')
-                    self.open_entry(page)
-                    expect(page.locator('#form-account')).to_have_value(replacement)
-                    self.save(page, continuing)
-                    self.assert_entry(page, backend, replacement)
-                    if continuing:
-                        expect(page.locator('#form-amount')).to_have_value('')
-                        expect(page.locator('#form-account')).to_have_value(replacement)
-                    else:
-                        expect(page.locator('#transaction-form')).to_have_count(0)
-                    self.done(backend, f'clean deleted account, continue={continuing}')
+                    self.open_entry(page, transaction_type)
+                    expect(page.locator('#form-account-label')).to_contain_text('Yeni hesap')
+                    self.save(page)
+                    self.assert_entry(page, backend, replacement, transaction_type)
+                    expect(page.locator('#transaction-form')).to_have_count(0)
+                    self.done(backend, f'clean deleted account uses active replacement: {transaction_type}')
 
     def test_dirty_deleted_account_preserves_fields_and_uses_active_account(self):
         for backend in BACKENDS:
             for transaction_type in ('income', 'expense'):
-                for continuing in (False, True):
-                    with self.subTest(backend=backend, transaction_type=transaction_type, continuing=continuing):
-                        page = self.open_app(backend, native_checks.seed([('a', 'Eski hesap', None)]))
-                        self.open_entry(page, transaction_type)
-                        page.locator('details summary').click()
-                        page.locator('#file-input').set_input_files({
-                            'name': 'ornek-makbuz.txt', 'mimeType': 'text/plain', 'buffer': b'abc'})
-                        expect(page.locator('#form-attachments .attachment')).to_have_count(1)
-                        page.locator('[data-tab="network"]').click()
-                        page.locator('[data-drag-id="a"] [data-action="delete-account"]').click()
-                        replacement = self.create_account(page, backend, 'Yeni hesap')
-                        page.locator('[data-tab="add"]').click()
-                        expect(page.locator('#form-account')).to_have_value(replacement)
-                        expect(page.locator('#form-amount')).to_have_value('1250,50')
-                        expect(page.locator('#form-customer')).to_have_value('Örnek cari')
-                        expect(page.locator('#form-description')).to_have_value('Korunacak açıklama')
-                        expect(page.locator('#form-date')).to_have_value('2026-12-03')
-                        expect(page.locator('#form-attachments .attachment')).to_have_count(1)
-                        self.save(page, continuing)
-                        saved = self.assert_entry(page, backend, replacement, transaction_type)
-                        self.assertEqual(saved['attachments'][0]['name'], 'ornek-makbuz.txt')
-                        self.assertEqual(saved['attachments'][0]['url'], 'data:text/plain;base64,YWJj')
-                        self.done(backend, f'dirty deleted {transaction_type}, continue={continuing}')
+                with self.subTest(backend=backend, transaction_type=transaction_type):
+                    page = self.open_app(backend, native_checks.seed([('a', 'Eski hesap', None)]))
+                    self.open_entry(page, transaction_type)
+                    page.locator('details summary').click()
+                    page.locator('#file-input').set_input_files({
+                        'name': 'ornek-makbuz.txt', 'mimeType': 'text/plain', 'buffer': b'abc'})
+                    expect(page.locator('#form-attachments .attachment')).to_have_count(1)
+                    page.locator('[data-tab="network"]').click()
+                    page.locator('[data-drag-id="a"] [data-action="delete-account"]').click()
+                    replacement = self.create_account(page, backend, 'Yeni hesap')
+                    page.locator('.nav-item[data-tab="add"]').click()
+                    expect(page.locator('#form-account-label')).to_contain_text('Yeni hesap')
+                    expect(page.locator('#form-amount')).to_have_value('1.250,50')
+                    expect(page.locator('#form-customer')).to_have_value('Örnek cari')
+                    expect(page.locator('#form-description')).to_have_value('Korunacak açıklama')
+                    expect(page.locator('#form-date')).to_have_value('2026-12-03')
+                    expect(page.locator('#form-attachments .attachment')).to_have_count(1)
+                    self.save(page)
+                    saved = self.assert_entry(page, backend, replacement, transaction_type)
+                    self.assertEqual(saved['attachments'][0]['name'], 'ornek-makbuz.txt')
+                    self.assertEqual(saved['attachments'][0]['url'], 'data:text/plain;base64,YWJj')
+                    self.done(backend, f'dirty deleted {transaction_type} keeps all fields and uses active account')
 
     def test_explicit_active_account_switch_follows_new_selection_and_keeps_draft(self):
         for backend in BACKENDS:
-            for continuing in (False, True):
-                with self.subTest(backend=backend, continuing=continuing):
+            for transaction_type in ('income', 'expense'):
+                with self.subTest(backend=backend, transaction_type=transaction_type):
                     page = self.open_app(backend, fixture())
-                    self.open_entry(page)
-                    page.locator('#account-menu-button').click()
-                    page.locator('.account-select[data-select-account="b"]').click()
-                    expect(page.locator('#form-account')).to_have_value('b')
-                    expect(page.locator('#form-amount')).to_have_value('1250,50')
+                    self.open_entry(page, transaction_type)
+                    self.select_active(page, 'b')
+                    expect(page.locator('#form-account-label')).to_contain_text('Alt hesap')
+                    expect(page.locator('#form-amount')).to_have_value('1.250,50')
                     expect(page.locator('#form-description')).to_have_value('Korunacak açıklama')
-                    self.save(page, continuing)
-                    self.assert_entry(page, backend, 'b')
-                    self.done(backend, f'explicit account switch, continue={continuing}')
+                    self.save(page)
+                    self.assert_entry(page, backend, 'b', transaction_type)
+                    self.done(backend, f'active child account switch keeps {transaction_type} draft')
 
-    def test_current_select_value_is_saved_even_without_a_change_event(self):
+    def test_saved_transaction_returns_to_list_and_new_entry_uses_current_active_account(self):
         for backend in BACKENDS:
-            for continuing in (False, True):
-                with self.subTest(backend=backend, continuing=continuing):
-                    page = self.open_app(backend, fixture())
-                    self.open_entry(page)
-                    # Simulate a native control whose visible value changed but
-                    # whose change callback has not reached the application.
-                    page.locator('#form-account').evaluate("select => { select.value = 'b'; }")
-                    expect(page.locator('#form-account')).to_have_value('b')
-                    self.save(page, continuing)
-                    self.assert_entry(page, backend, 'b')
-                    self.done(backend, f'visible selection without change event, continue={continuing}')
+            with self.subTest(backend=backend):
+                page = self.open_app(backend, fixture())
+                self.open_entry(page)
+                self.save(page)
+                expect(page.locator('#transaction-form')).to_have_count(0)
+                self.assert_entry(page, backend, 'a')
+                self.select_active(page, 'b')
+                page.locator('.nav-item[data-tab="add"]').click()
+                expect(page.locator('#form-amount')).to_have_value('')
+                expect(page.locator('#form-customer')).to_have_value('')
+                expect(page.locator('#form-account-label')).to_contain_text('Alt hesap')
+                page.locator('#form-amount').fill('2')
+                self.save(page)
+                rows = self.data(page, backend)['transactions']
+                self.assertEqual(len(rows), 2)
+                self.assertEqual(rows[1]['kasaId'], 'b')
+                self.assertEqual(rows[1]['amountCents'], 200)
+                self.done(backend, 'one save returns to list; next new entry starts in active account')
+
+    def test_keyboard_save_uses_active_account_without_secondary_selection(self):
+        for backend in BACKENDS:
+            with self.subTest(backend=backend):
+                page = self.open_app(backend, fixture())
+                self.open_entry(page)
+                self.select_active(page, 'b')
+                page.locator('#form-amount').focus()
+                page.keyboard.press('Control+Enter')
+                expect(page.locator('#transaction-form')).to_have_count(0)
+                self.assert_entry(page, backend, 'b')
+                self.done(backend, 'keyboard save uses active child account')
 
     def open_existing_editor(self, page):
         page.locator('[data-tab="list"]').click()
         page.locator('[data-tx-id="existing-entry"]').click()
         page.locator('[data-action="edit-transaction"]').click()
-        expect(page.locator('#form-account')).to_have_value('b')
+        expect(page.locator('#form-account')).to_have_count(0)
+        expect(page.locator('#form-account-label')).to_contain_text('Alt hesap')
 
     def test_existing_edit_retains_its_account_despite_active_account_selection(self):
         for backend in BACKENDS:
@@ -207,7 +264,8 @@ class TransactionAccountTests(unittest.TestCase):
                 page.locator('#form-description').fill('Güncellenen kayıt')
                 page.locator('#account-menu-button').click()
                 page.locator('.account-select[data-select-account="a"]').click()
-                expect(page.locator('#form-account')).to_have_value('b')
+                expect(page.locator('#form-account')).to_have_count(0)
+                expect(page.locator('#form-account-label')).to_contain_text('Alt hesap')
                 self.save(page)
                 saved = self.data(page, backend)['transactions']
                 self.assertEqual(len(saved), 1)

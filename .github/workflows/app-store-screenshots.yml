@@ -23,7 +23,7 @@ on:
           - arm
           - intel26
       view:
-        description: Gallery adds four genuine scenes per family; reuse the approved account image as image three
+        description: Gallery captures three current scenes per family; capture accounts separately
         type: choice
         required: true
         default: gallery
@@ -32,7 +32,6 @@ on:
           - accounts
           - list
           - entry
-          - stats
           - settings
           - iap
 
@@ -50,7 +49,7 @@ jobs:
       max-parallel: 4
       matrix:
         family: ${{ fromJSON(inputs.family == 'iPhone' && '["iPhone"]' || inputs.family == 'iPad' && '["iPad"]' || '["iPhone","iPad"]') }}
-        view: ${{ fromJSON(inputs.view == 'gallery' && '["list","entry","stats","settings"]' || format('["{0}"]', inputs.view || 'accounts')) }}
+        view: ${{ fromJSON(inputs.view == 'gallery' && '["list","entry","settings"]' || format('["{0}"]', inputs.view || 'accounts')) }}
     steps:
       - uses: actions/checkout@v4
       - name: Reduce host indexing on the disposable CI machine

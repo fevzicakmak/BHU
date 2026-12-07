@@ -1,6 +1,6 @@
 # BHU
 
-**28 Kasım 2026, 09:05:42 UTC — Apple incelemesine gönderildi.** BHU **1.0 / build 5.1** ve ilk Non-Consumable **Çoklu Hesap** aynı mevcut inceleme taslağında ayrı öğeler olarak doğrulandı. `submitted=true` isteği kabul edildi; yeni GET ile gönderim tarihi ve uygulama, IAP sürümü, IAP ürünü için **WAITING_FOR_REVIEW** durumu doğrulandı. Önceki App Privacy/uyum engelleri, kullanıcının beyanları kaydetmesinden sonra uygulamayı pakete ekleme kontrolünü artık engellemedi. İnceleme onayı ve herkese açık yayın henüz gerçekleşmedi; mevcut **AFTER_APPROVAL** ayarı korunduğu için Apple onayından sonra otomatik yayın öngörülüyor. Ülke kapsamı, ücretsiz indirme ve Çoklu Hesap fiyatı değiştirilmedi. Bu kayıt, aşağıdaki daha eski hazırlık/gönderim engeli notlarının güncel sonucudur.
+**Yayın bekletiliyor — 7 Aralık 2026.** Son doğrulanan mağaza sürümü 1.0.1'dir. 1.0.2 / build 7.1, ek düzeltmeler için kullanıcının talebiyle incelemeden geri çekildi. Aşağıdaki arayüz değişiklikleri kaynakta hazırlanıp test edilir; kullanıcı açıkça yeniden göndermeyi istemeden App Review gönderimi yapılmaz. [Yayın bekletme kaydı](docs/ios/PUBLICATION-HOLD.md). [Güncel arayüz değişiklikleri ve test kapsamı](docs/ios/UI-REFRESH-2026-12-07.md).
 
 
 Tarayıcıda çalışan, ana hesap ve alt hesaplarla gelir/gider takibi. Mevcut hesap ağacı, sürükleyerek taşıma ve yerel kullanım düzeni korunur. Backend veya harici servis gerektirmez.
@@ -69,11 +69,11 @@ Dosyaları bir statik web sunucusundan veya GitHub Pages üzerinden sunun. HTTPS
 
 ## Günlük kullanım
 
-1. Hesap ağ şemasında ana hesap ve gerekiyorsa alt hesaplar oluşturun.
-2. Hesabı seçip **İşlem ekle** ekranını açın. Tutarı virgül veya noktayla doğrudan yazın. Binlik ayırıcı kullanmayın: `1250,50`.
-3. Gelir/gider, hedef hesap, tarih ve isteğe bağlı cari/açıklama seçin. Önceki açıklamalar ve hazır öneriler tekrar girişini hızlandırır.
-4. **Kaydet ve devam et**, aynı hesap/tarih/türle boş bir sonraki işlem açar. **Ctrl/Cmd+Enter** işlemi kaydeder.
-5. Hesap makinesi, hesap seçimi ve uygulama sekmeleri açık taslağı silmez. Taslak bu oturumun belleğindedir; sayfa kapatılırsa kaybolur. Kaydedilmemiş taslakta çıkış uyarısı gösterilir.
+1. **Alt/üst hesap şeması** ekranında ana hesap ve gerekiyorsa alt hesaplar oluşturun.
+2. Üst menüden aktif hesabı seçip **İşlem ekle** ekranını açın. Yeni kayıt bu hesabı otomatik kullanır; formda ikinci hesap seçimi yoktur. `1234` yazdıkça `1.234,00` görünür; kuruş için virgül kullanın. Tutar ve min./maks. tutar filtreleri aynı biçimi kullanır.
+3. Gelir/gider, tarih ve isteğe bağlı cari/açıklama girin. Cari alanındaki arama düğmesi önceki müşteri/cari kayıtlarını açar; yazdıkça Türkçe eşleşen öneriler gelir. Yeni bir değer yazmak serbesttir.
+4. Tek **Geliri kaydet / Gideri kaydet** düğmesi veya **Ctrl/Cmd+Enter** işlemi bir kez kaydeder ve listeye döner. Alt gezinme: **İşlemler**, **Alt/üst hesap şeması**, **İşlem ekle**. İstatistik sekmesi kaldırılmıştır; gelir/gider/bakiye özetleri korunur.
+5. Hesap makinesi, aktif hesap seçimi ve uygulama sekmeleri açık taslağı silmez. Yeni işlem taslağı üstte seçilen aktif hesabı izler; mevcut bir işlemi düzenlemek özgün hesabını korur. Taslak bu oturumun belleğindedir; sayfa kapatılırsa kaybolur. Kaydedilmemiş taslakta çıkış uyarısı gösterilir.
 6. Tarih, tutar ve arama filtreleri anında uygulanır. İşlemler ekranındaki özet, filtrelenmiş listeyi; diğer ekranlar tüm dönemi gösterir.
 7. Hesap kartının üst kısmından veya geniş **⠿** düğmesinden tutup sürükleyin. Yeşil hedefi ve bırakma açıklamasını kontrol edip bırakın. Kenarda bekletince ağaç yatay, sayfa dikey kayar. Fare sabit kalsa da kaydırma sürer.
 8. Telefonda **⠿** düğmesine dokunup hedef hesaba dokunarak da taşıyabilirsiniz. Bu modda ağacı normal şekilde kaydırabilirsiniz. **Ana hesap yap** alanı her zaman ekranın altında görünür. **İptal / Escape** taşıma yapmadan çıkar.
@@ -90,10 +90,10 @@ Dosyaları bir statik web sunucusundan veya GitHub Pages üzerinden sunun. HTTPS
 
 | Alan | Davranış |
 | --- | --- |
-| Cari / müşteri | Seçilen hesap ve alt hesaplarındaki geçmiş cariler. Büyük/küçük harf ve gereksiz boşluk tekrarları tek öneri olur. |
+| Cari / müşteri | Aktif hesap ve alt hesaplarındaki geçmiş cariler; alanın yanındaki **⌕** düğmesiyle de açılır. Büyük/küçük harf ve gereksiz boşluk tekrarları tek öneri olur. |
 | Açıklama | Seçilen hesap, gelir/gider türü ve cari bağlamı kullanılır. Cariyle ilişkili açıklamalar önce gösterilir; hazır açıklamalar da sunulur. |
 | İşlem araması | Listelenen hesap kapsamındaki cari ve açıklamalar önerilir. Seçilen ifade aramaya uygulanır. |
-| İşlemin hesabı, üst hesap, taşıma hedefi | Seçicinin yanındaki **⌕** düğmesiyle hesap adı aranır. Yerel seçici de çalışmaya devam eder. Üst/alt hesap döngüsü ve kaynak-hedef kısıtları önerilerde korunur. |
+| Üst hesap, taşıma hedefi | Seçicinin yanındaki **⌕** düğmesiyle hesap adı aranır. Yerel seçici de çalışmaya devam eder. Üst/alt hesap döngüsü ve kaynak-hedef kısıtları önerilerde korunur. |
 | Yeni hesap adı | Mevcut hesap adlarını yeniden doldurmak yerine yeni ad yazılır; tekrar eden adlar doğrulamada engellenir. |
 | Tutar, tarih ve filtre tutarları | Yanlış finansal veri doldurmamak için geçmiş değer otomatik seçilmez. Doğrudan tutar girişi, tarih seçici ve gün kısayolları kullanılır. |
 
@@ -143,8 +143,13 @@ python -m playwright install chromium webkit
 python tests/browser.py
 python tests/drag.py
 python tests/autocomplete.py
+python tests/autocomplete.py --browser webkit
 python tests/native.py
 python tests/webkit.py
+python tests/transaction-account.py
+python tests/transaction-account.py --browser webkit
+python tests/money-input.py
+python tests/money-input.py --browser webkit
 ```
 
 Yerel `/usr/bin/chromium` varsa kullanılır; `BROWSER_EXECUTABLE` ile değiştirilebilir. Yoksa Playwright'ın kurulu Chromium'u kullanılır. Testler gerçek uygulama dosyalarını yerel HTTP yanıtlarıyla sunar; üretim verilerine dokunmaz. Masaüstü/mobil form, hesap hiyerarşisi, dosya ekleme, kayıt kotası hatası, sekme çakışması, yedek geri yükleme, güvenli metin gösterimi ve eski veri dönüşümünü kontrol eder. Ekran görüntüleri yerel `test-artifacts/` klasörüne yazılır.

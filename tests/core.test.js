@@ -17,11 +17,14 @@ test('missing legacy creation times gain deterministic defaults', () => {
 });
 test('money parsing is exact, accepts Turkish decimal commas and rejects unsafe amounts', () => {
   assert.equal(Core.parseCents('1234,56'), 123456); assert.equal(Core.parseCents('0.01'), 1);
+  assert.equal(Core.parseCents('1.234'), 123400);
+  assert.equal(Core.parseCents('1.234,56'), 123456);
+  assert.equal(Core.parseCents('1.234.567,89'), 123456789);
   assert.equal(Core.parseCents('0', true), 0);
   assert.equal(Core.roundCents(10.075), 1008);
   assert.equal(Core.roundCents(1.005), 101);
   assert.equal(Core.roundCents(1e-7), 0);
-  for (const input of ['0', '-1', '1.234', '1,234.56', 'Infinity', '1e9', '', '10000000001']) assert.throws(() => Core.parseCents(input));
+  for (const input of ['0', '-1', '12.34,56', '1.23.456', '1.234,567', '1..234,56', '1,234.56', 'Infinity', '1e9', '', '10000000001']) assert.throws(() => Core.parseCents(input));
   assert.equal(Core.totals(Core.normalizeState(legacy()).transactions).income, 30);
 });
 test('cycles, missing parents, duplicate identifiers and normalized names are rejected', () => {
@@ -67,4 +70,82 @@ test('persistence failure and stale snapshots never replace the previous saved d
 test('local calendar date and strict date validation', () => {
   assert.equal(Core.localDate(new Date(2026, 10, 15, 0, 30)), '2026-11-15');
   assert.equal(Core.validDate('2024-02-29'), true); assert.equal(Core.validDate('2026-02-29'), false);
+});
+
+
+test('TL fields immediately group whole lira and keep the caret before generated kuruş', () => {
+  let field = { value: '', selectionStart: 0, selectionEnd: 0 };
+  const expected = [['1,00', 1], ['12,00', 2], ['123,00', 3], ['1.234,00', 5]];
+  for (const [i, digit] of [...'1234'].entries()) {
+    field = Core.editMoneyInput(field.value, field.selectionStart, field.selectionEnd, { inputType: 'insertText', data: digit });
+    assert.equal(field.accepted, true);
+    assert.equal(field.value, expected[i][0]);
+    assert.equal(field.selectionStart, expected[i][1]);
+    assert.equal(field.selectionEnd, field.selectionStart);
+  }
+  field = Core.editMoneyInput(field.value, field.selectionStart, field.selectionEnd, { data: ',' });
+  assert.equal(field.selectionStart, 6);
+  field = Core.editMoneyInput(field.value, field.selectionStart, field.selectionEnd, { data: '5' });
+  assert.equal(field.value, '1.234,50'); assert.equal(field.selectionStart, 7);
+  field = Core.editMoneyInput(field.value, field.selectionStart, field.selectionEnd, { data: '6' });
+  assert.equal(field.value, '1.234,56'); assert.equal(Core.parseCents(field.value), 123456);
+  const extraFraction = Core.editMoneyInput(field.value, 8, 8, { data: '7' });
+  assert.equal(extraFraction.accepted, false); assert.equal(extraFraction.value, '1.234,56');
+});
+
+test('money formatting preserves numeric caret and selection across grouping and leading zero cleanup', () => {
+  assert.deepEqual(Core.formatMoneyInput('1234', 4), { value: '1.234,00', selectionStart: 5, selectionEnd: 5, accepted: true });
+  assert.deepEqual(Core.formatMoneyInput('1234,56', 5, 7), { value: '1.234,56', selectionStart: 6, selectionEnd: 8, accepted: true });
+  assert.deepEqual(Core.formatMoneyInput('0001234', 7), { value: '1.234,00', selectionStart: 5, selectionEnd: 5, accepted: true });
+  assert.deepEqual(Core.formatMoneyInput('1.234,5', 7), { value: '1.234,50', selectionStart: 7, selectionEnd: 7, accepted: true });
+  assert.deepEqual(Core.formatMoneyInput(''), { value: '', selectionStart: 0, selectionEnd: 0, accepted: true });
+  assert.equal(Core.formatMoneyInput('0').value, '0,00');
+  assert.throws(() => Core.parseCents('0,00'));
+  assert.equal(Core.parseCents('0,00', true), 0);
+});
+
+test('whole and fractional money edits preserve sections and skip generated separators', () => {
+  const edit = (value, start, end, inputType, data = null) => Core.editMoneyInput(value, start, end, { inputType, data });
+  assert.deepEqual(edit('1.234,56', 2, 2, 'deleteContentBackward'), { value: '234,56', selectionStart: 0, selectionEnd: 0, accepted: true });
+  assert.deepEqual(edit('1.234,56', 1, 1, 'insertText', '9'), { value: '19.234,56', selectionStart: 2, selectionEnd: 2, accepted: true });
+  assert.equal(edit('1.234,56', 6, 8, 'insertText', '7').value, '1.234,70');
+  assert.equal(edit('12,34', 4, 4, 'deleteContentBackward').value, '12,40');
+  assert.deepEqual(edit('1.234,56', 0, 8, 'deleteByCut'), { value: '', selectionStart: 0, selectionEnd: 0, accepted: true });
+  assert.equal(edit('1,00', 0, 1, 'deleteContentBackward').value, '');
+  const decimalKey = edit('12,00', 2, 2, 'insertText', '.');
+  assert.equal(decimalKey.value, '12,00'); assert.equal(decimalKey.selectionStart, 3);
+  assert.equal(edit('12,34', 3, 3, 'deleteContentBackward').selectionStart, 2);
+});
+
+test('paste accepts exact Turkish and legacy decimals without silently repairing malformed amounts', () => {
+  for (const [input, expected, cents] of [['1250', '1.250,00', 125000], ['1250.50', '1.250,50', 125050], ['1.250,50', '1.250,50', 125050], ['0,01', '0,01', 1]]) {
+    const pasted = Core.editMoneyInput('7,00', 0, 4, { inputType: 'insertFromPaste', data: input });
+    assert.equal(pasted.accepted, true, input); assert.equal(pasted.value, expected, input);
+    assert.equal(Core.parseCents(pasted.value), cents, input);
+  }
+  for (const input of ['1,250.50', '12.34,56', '-20', '1e4', '12x', '1,234', '10.000.000.000,01']) {
+    const pasted = Core.editMoneyInput('7,00', 0, 4, { inputType: 'insertFromPaste', data: input });
+    assert.deepEqual(pasted, { value: '7,00', selectionStart: 0, selectionEnd: 4, accepted: false }, input);
+    assert.equal(Core.formatMoneyInput(input).accepted, false, input);
+  }
+  assert.equal(Core.editMoneyInput('7,00', 1, 1, { inputType: 'historyUndo' }).accepted, false);
+});
+
+test('money formatting keeps maximum values exact and refuses unsafe digit insertions', () => {
+  const maximum = '10.000.000.000,00';
+  assert.equal(Core.parseCents(maximum), Core.MAX_CENTS);
+  assert.equal(Core.formatMoneyInput(maximum).value, maximum);
+  const cursor = maximum.indexOf(',');
+  const oversized = Core.editMoneyInput(maximum, cursor, cursor, { data: '1' });
+  assert.equal(oversized.accepted, false); assert.equal(oversized.value, maximum);
+  assert.equal(Core.formatMoneyInput('10000000000,01').accepted, false);
+  assert.equal(Core.formatMoneyInput('9'.repeat(100)).accepted, false);
+  let seed = 23849;
+  for (let i = 0; i < 500; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const cents = seed * 100 + i % 100;
+    const rendered = Core.formatMoneyInput(Core.centsInput(cents));
+    assert.equal(rendered.accepted, true); assert.equal(Core.parseCents(rendered.value, true), cents);
+    assert.ok(rendered.selectionStart >= 0 && rendered.selectionEnd <= rendered.value.length);
+  }
 });

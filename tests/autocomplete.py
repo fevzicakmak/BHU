@@ -1,5 +1,6 @@
 """Completion regressions for free text, dependent suggestions and account selectors."""
 import os
+import argparse
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from browser import setup, data, ROOT
@@ -23,11 +24,22 @@ def pick(page,text):
     options(page).filter(has=page.locator('.autocomplete-value',has_text=text)).first.click()
 def close(page):
     if page.locator('.autocomplete-popup').count(): page.locator('.autocomplete-close').click()
+def select_active(page, account):
+    close(page)
+    page.locator('#account-menu-button').click()
+    page.locator(f'#account-menu [data-select-account="{account}"]').click()
+    page.wait_for_function('() => !saving')
 
 if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--browser', choices=['chromium','webkit'], default='chromium')
+    args=parser.parse_args()
     with sync_playwright() as p:
-        executable=os.environ.get('BROWSER_EXECUTABLE') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None)
-        browser=p.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox'])
+        if args.browser=='webkit':
+            browser=p.webkit.launch(executable_path=os.environ.get('BHU_WEBKIT_EXECUTABLE') or None,headless=True)
+        else:
+            executable=os.environ.get('BROWSER_EXECUTABLE') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None)
+            browser=p.chromium.launch(executable_path=executable,headless=True,args=['--no-sandbox'])
         context,page=setup(browser,seed=make_seed(),viewport={'width':1280,'height':1000})
         errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
         page.locator('[data-tab="add"]').click()
@@ -45,6 +57,26 @@ if __name__=='__main__':
         assert len(data(page)['transactions'])==count
         passed('Turkish matching, deduplication and keyboard selection update the draft without submitting')
 
+        history=page.locator('[data-autocomplete-customer="form-customer"]')
+        expect(history).to_have_attribute('aria-haspopup','listbox')
+        expect(history).to_have_attribute('aria-expanded','false')
+        expect(page.locator('.autocomplete-popup')).to_have_count(0)
+        customer.click()
+        expect(options(page)).to_have_count(1)
+        expect(history).to_have_attribute('aria-expanded','true')
+        page.keyboard.press('Escape')
+        expect(customer).to_be_focused()
+        expect(page.locator('.autocomplete-popup')).to_have_count(0)
+        history.click()
+        expect(customer).to_be_focused()
+        expect(history).to_have_attribute('aria-controls','form-customer-autocomplete-list')
+        expect(options(page)).to_have_count(1)
+        close(page)
+        expect(history).to_have_attribute('aria-expanded','false')
+        assert history.get_attribute('aria-controls') is None
+        assert len(data(page)['transactions'])==count
+        passed('customer history trigger and retapping an already focused field reopen real suggestions without saving')
+
         page.locator('#form-description').focus()
         expect(options(page).first).to_contain_text('Müşteri tahsilatı')
         expect(options(page).first).to_contain_text('Bu cari')
@@ -61,7 +93,7 @@ if __name__=='__main__':
         passed('description suggestions prioritize the selected customer and respect income/expense type')
 
         page.locator('[data-form-type="income"]').click()
-        page.locator('#form-account').select_option('c')
+        select_active(page,'c')
         page.locator('#form-description').fill('Başka hesap')
         expect(options(page)).to_have_count(1)
         pick(page,'Başka hesap açıklaması')
@@ -71,23 +103,16 @@ if __name__=='__main__':
         expect(page.locator('#form-description')).to_have_value('Başka hesap açıklaması')
         passed('changing account refreshes both customer and description sources and preserves entered text')
 
-        page.locator('[data-autocomplete-select="form-account"]').click()
-        page.locator('#form-account-search').fill('alt sube')
-        expect(options(page)).to_have_count(1)
-        page.keyboard.press('ArrowDown');page.keyboard.press('Enter')
-        expect(page.locator('#form-account')).to_have_value('b')
+        select_active(page,'b')
+        expect(page.locator('#form-account')).to_have_count(0)
+        expect(page.locator('#form-account-label')).to_contain_text('Alt Şube')
         assert page.evaluate('draft.kasaId')=='b'
         page.locator('#form-description').fill('Şube')
         expect(options(page)).to_have_count(1)
         close(page)
-        page.locator('[data-autocomplete-select="form-account"]').click()
-        page.locator('#form-account-search').fill('Olmayan hesap')
-        expect(options(page)).to_have_count(0)
-        page.keyboard.press('Escape')
-        expect(page.locator('#form-account')).to_have_value('b')
-        passed('account completion selects permitted IDs; unmatched text and Escape leave the account unchanged')
+        passed('active header account refreshes suggestions without a second account listbox')
 
-        page.locator('#form-account').select_option('a')
+        select_active(page,'a')
         page.locator('#form-customer').fill('Yepyeni cari')
         page.keyboard.press('Tab')
         expect(page.locator('#form-customer')).to_have_value('Yepyeni cari')
@@ -162,6 +187,33 @@ if __name__=='__main__':
         passed('transfer-target completion excludes the source and does not perform a transfer before submission')
         context.close()
 
+        empty_seed=make_seed();empty_seed['transactions']=[]
+        empty_context,empty=setup(browser,seed=empty_seed,viewport={'width':375,'height':812},is_mobile=True,has_touch=True)
+        empty_errors=[];empty.on('pageerror',lambda error:empty_errors.append(str(error)))
+        empty.locator('[data-tab="add"]').tap()
+        empty.locator('[data-autocomplete-customer="form-customer"]').tap()
+        expect(empty.locator('.autocomplete-empty')).to_contain_text('Henüz kayıtlı cari yok')
+        expect(options(empty)).to_have_count(0)
+        empty.locator('#form-customer').fill('Yeni müşteri')
+        expect(empty.locator('.autocomplete-empty')).to_contain_text('Yazdığınız ad işlemle kaydedilir')
+        empty.keyboard.press('Enter')
+        assert not data(empty)['transactions']
+        empty.locator('#form-amount').fill('1234,56')
+        empty.locator('#transaction-form button[type="submit"]').tap()
+        expect(empty.locator('#transaction-form')).to_have_count(0)
+        saved=data(empty)['transactions']
+        assert len(saved)==1 and saved[0]['customerName']=='Yeni müşteri' and saved[0]['amountCents']==123456
+        empty.locator('[data-tab="add"]').tap()
+        empty.locator('#form-customer').fill('yeni musteri')
+        expect(options(empty)).to_have_count(1)
+        options(empty).first.tap()
+        expect(empty.locator('#form-customer')).to_have_value('Yeni müşteri')
+        expect(empty.locator('.autocomplete-popup')).to_have_count(0)
+        assert len(data(empty)['transactions'])==1
+        assert not empty_errors,empty_errors
+        passed('empty customer history accepts free text and suggests the exact name after an actual saved transaction')
+        empty_context.close()
+
         phone,mobile=setup(browser,seed=make_seed(),viewport={'width':375,'height':812},is_mobile=True,has_touch=True)
         mobile.locator('[data-tab="add"]').tap()
         mobile.locator('#form-customer').fill('ipek cagri')
@@ -172,24 +224,28 @@ if __name__=='__main__':
         expect(options(mobile)).to_have_count(8)
         box=mobile.locator('.autocomplete-list').bounding_box()
         assert box and box['x']>=0 and box['x']+box['width']<=375
-        session=phone.new_cdp_session(mobile)
-        touch_drag(session,{'x':box['x']+box['width']/2,'y':box['y']+box['height']-12},{'x':box['x']+box['width']/2,'y':box['y']+12})
-        mobile.wait_for_function("() => document.querySelector('.autocomplete-list').scrollTop > 20")
+        if args.browser=='chromium':
+            session=phone.new_cdp_session(mobile)
+            touch_drag(session,{'x':box['x']+box['width']/2,'y':box['y']+box['height']-12},{'x':box['x']+box['width']/2,'y':box['y']+12})
+            mobile.wait_for_function("() => document.querySelector('.autocomplete-list').scrollTop > 20")
+        else:
+            # WebKit has no CDP touch-injection session. Keep actual touchscreen
+            # selection below; the Chromium path separately verifies a pan.
+            options(mobile).nth(6).scroll_into_view_if_needed()
         expect(mobile.locator('#form-customer')).to_have_value('Yeni Cari')
         expect(mobile.locator('.autocomplete-popup')).to_be_visible()
         options(mobile).nth(6).tap()
         assert mobile.locator('#form-customer').input_value().startswith('Yeni Cari ')
         assert mobile.evaluate('draft.customerName')==mobile.locator('#form-customer').input_value()
-        passed('mobile touch selection and suggestion-list panning work without accidental selection')
-        mobile.locator('[data-autocomplete-select="form-account"]').tap()
-        mobile.locator('#form-account-search').fill('Diğer')
-        options(mobile).first.tap()
-        expect(mobile.locator('#form-account')).to_have_value('c')
+        passed('mobile touch selection and suggestion-list panning work without accidental selection' if args.browser=='chromium' else 'WebKit touchscreen selection works after scrolling the suggestion list into view')
+        select_active(mobile,'c')
+        expect(mobile.locator('#form-account')).to_have_count(0)
+        expect(mobile.locator('#form-account-label')).to_contain_text('Diğer Kasa')
         mobile.locator('#form-description').fill('Başka')
         expect(options(mobile)).to_have_count(1)
         expect(mobile.locator('.autocomplete-popup')).to_be_visible()
-        mobile.screenshot(path=str(ROOT/'test-artifacts'/'autocomplete-mobile.png'),full_page=True)
+        mobile.screenshot(path=str(ROOT/'test-artifacts'/f'autocomplete-mobile-{args.browser}.png'),full_page=True)
         assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        passed('mobile account completion updates dependent descriptions and fits the viewport')
+        passed('mobile active-account selection updates dependent descriptions and fits the viewport')
         phone.close();browser.close()
         print(f'Completed {len(checks)} completion scenarios.',flush=True)

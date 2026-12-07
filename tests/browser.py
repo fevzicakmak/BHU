@@ -69,10 +69,18 @@ if __name__ == '__main__':
         root = create_account(page, 'Ana Kasa')
         child = create_account(page, 'Şube', root)
         other = create_account(page, 'Banka')
-        check('create accounts and preserve hierarchy')
+        expect(page.locator('.bottom-nav .nav-item')).to_have_count(3)
+        expect(page.locator('[data-tab="stats"]')).to_have_count(0)
+        expect(page.locator('.stats-detail, .stats-line')).to_have_count(0)
+        expect(page.locator('.network-title')).to_contain_text('Alt/üst hesap şeması')
+        check('create accounts, preserve hierarchy and show the requested three-tab navigation')
 
         select(page, root)
-        page.locator('[data-tab="add"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
+        expect(page.locator('#form-account')).to_have_count(0)
+        expect(page.locator('button[name="saveAnother"]')).to_have_count(0)
+        expect(page.locator('#transaction-form button[type="submit"]')).to_have_count(1)
+        expect(page.locator('#form-account-label')).to_contain_text('Ana Kasa')
         page.locator('#form-amount').fill('1,20')
         page.locator('#form-customer').fill('İpek')
         page.locator('#form-description').fill('İlk tahsilat')
@@ -82,8 +90,8 @@ if __name__ == '__main__':
         expect(page.locator('#form-customer')).to_have_value('İpek')
         expect(page.locator('#form-description')).to_have_value('İlk tahsilat')
         expect(page.locator('#form-date')).to_have_value('2026-11-15')
-        page.locator('[data-tab="stats"]').click()
-        page.locator('[data-tab="add"]').click()
+        page.locator('[data-tab="network"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
         expect(page.locator('#form-description')).to_have_value('İlk tahsilat')
         page.locator('[data-form-type="expense"]').click()
         expect(page.locator('#form-customer')).to_have_value('İpek')
@@ -91,15 +99,19 @@ if __name__ == '__main__':
         page.locator('details summary').click()
         page.locator('#file-input').set_input_files({'name': 'makbuz.txt', 'mimeType': 'text/plain', 'buffer': b'abc'})
         expect(page.locator('#form-attachments .attachment')).to_have_count(1)
-        page.locator('button[name="saveAnother"]').click()
+        page.locator('#transaction-form button[type="submit"]').click()
+        expect(page.locator('#transaction-form')).to_have_count(0)
+        page.locator('.nav-item[data-tab="add"]').click()
         expect(page.locator('#form-amount')).to_have_value('')
-        expect(page.locator('#form-date')).to_have_value('2026-11-15')
         assert data(page)['transactions'][0]['amountCents'] == 500
         first = data(page)['transactions'][0]['id']
-        check('calculator, type toggle, navigation and save-and-continue preserve draft fields')
+        check('calculator, type toggle and navigation preserve fields; a single save returns to the list')
 
         page.locator('#form-amount').fill('0,20')
-        page.locator('#form-account').select_option(child)
+        page.locator('#account-menu-button').click()
+        page.locator(f'.account-select[data-select-account="{child}"]').click()
+        expect(page.locator('#form-account')).to_have_count(0)
+        expect(page.locator('#form-account-label')).to_contain_text('Şube')
         page.locator('[data-form-type="expense"]').click()
         page.locator('#transaction-form button[type="submit"]').first.click()
         expect(page.locator('#transaction-form')).to_have_count(0)
@@ -159,7 +171,7 @@ if __name__ == '__main__':
         assert next(k for k in data(page)['kasalar'] if k['id'] == other)['parentId'] == root
         check('include/exclude totals, cycle-safe editor and pointer reparenting')
 
-        page.locator('[data-tab="add"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
         page.locator('#form-amount').fill('12,34')
         page.locator('#form-description').fill('Kota testi')
         before = data(page)
@@ -174,7 +186,7 @@ if __name__ == '__main__':
         assert len(data(page)['transactions']) == 3
         check('quota failure preserves saved data and draft; retry saves exactly once')
 
-        page.locator('[data-tab="add"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
         page.locator('#form-amount').fill('9,99')
         page.locator('#form-description').fill('Açık taslak')
         second = context.new_page()
@@ -211,7 +223,7 @@ if __name__ == '__main__':
         assert len(data(page)['transactions']) == 4
         check('invalid import leaves data intact; valid import requires pre-import backup')
 
-        page.locator('[data-tab="add"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
         page.locator('#form-customer').fill('<img src=x onerror=alert(1)>')
         page.locator('#form-amount').fill('1')
         page.locator('#transaction-form button[type="submit"]').first.click()
@@ -225,13 +237,13 @@ if __name__ == '__main__':
         assert page.evaluate("document.activeElement.matches('[data-action=\"open-settings\"]')")
         assert not errors, errors
         check('untrusted text renders safely; modal focus and Escape return to trigger')
-        page.locator('[data-tab="add"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
         page.evaluate('window.scrollTo(0,0)')
         page.screenshot(path=str(ROOT / 'test-artifacts' / 'preview-desktop.png'), full_page=True)
 
         # A phone viewport uses the same state and event handlers.
         phone, mobile = setup(browser, seed=data(page), viewport={'width': 375, 'height': 812}, is_mobile=True, has_touch=True)
-        mobile.locator('[data-tab="add"]').tap()
+        mobile.locator('.nav-item[data-tab="add"]').tap()
         mobile.locator('#form-amount').fill('10,50')
         mobile.locator('#form-description').fill('Mobil kayıt')
         assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -241,7 +253,7 @@ if __name__ == '__main__':
         expect(mobile.locator('#transaction-form')).to_have_count(0)
         assert data(mobile)['transactions'][-1]['amountCents'] == 1050
         mobile.set_viewport_size({'width':320,'height':700})
-        mobile.locator('[data-tab="add"]').tap()
+        mobile.locator('.nav-item[data-tab="add"]').tap()
         assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth')
         check('375px touch form flow and 320px layout fit without page overflow')
         phone.close()

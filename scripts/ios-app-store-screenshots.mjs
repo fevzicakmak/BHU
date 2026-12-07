@@ -14,7 +14,7 @@ const Core = require('../core.js');
 const BUNDLE = 'com.fevzicakmak.bhu';
 const SPEC = 'https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/';
 const OUTPUT = join(ROOT, 'test-artifacts', 'app-store-screenshot-candidates');
-const GALLERY_VIEWS = ['list', 'entry', 'stats', 'settings'];
+const GALLERY_VIEWS = ['list', 'entry', 'settings'];
 const VIEWS = ['accounts', ...GALLERY_VIEWS, 'iap'];
 // build-web.mjs intentionally adds the local Capacitor SDK tag to index.html.
 // Hash that source before/after too, but compare unchanged compiled assets here.
@@ -23,7 +23,6 @@ const SCENES = {
   accounts: { file: '01-hesaplar.png', scope: 'Account tree and income/expense/balance summary', actions: [] },
   list: { file: '01-gelir-gider.png', scope: 'Actual transaction list, search and fictional income/expense entries', actions: ['tab-list'] },
   entry: { file: '02-gider-kaydi.png', scope: 'Actual unsaved expense form and suggestions from fictional previous entries', actions: ['tab-add', 'select-expense', 'input-draft-amount', 'input-draft-date', 'input-draft-customer'] },
-  stats: { file: '04-istatistik.png', scope: 'Actual account statistics for eight fictional transactions', actions: ['tab-stats'] },
   settings: { file: '05-yedekleme.png', scope: 'Actual on-device storage notice and backup settings; no backup action invoked', actions: ['open-settings'] },
   iap: { file: '02-coklu-hesap.png', scope: 'Actual multi-account feature offer and restore control with real Apple status', actions: ['open-settings', 'open-multi-account'] },
 };
@@ -163,12 +162,6 @@ function galleryAutomation(view) {
             expanded: controls.customer?.getAttribute('aria-expanded') === 'true',
             suggestion: controls.option?.querySelector('.autocomplete-value')?.textContent.trim(),
             suggestions: document.querySelectorAll('#form-customer-autocomplete-list [role="option"]').length };
-        } else if (view === 'stats') {
-          const lines = [...document.querySelectorAll('.stats-line')];
-          controls = { title: document.querySelector('#tab-content .section-title'),
-            ...Object.fromEntries(lines.map((element, index) => ['line' + index, element])) };
-          content = { title: controls.title?.textContent.trim(), lines: lines.length,
-            counts: lines.slice(0, 3).map(element => element.textContent.trim()) };
         } else {
           const modal = document.querySelector('.modal');
           controls = { title: modal?.querySelector('#modal-title'), close: modal?.querySelector('[data-action="close-modal"]'),
@@ -205,13 +198,11 @@ def capture_gallery_ui(output, layout, view):
     required = {
         'list': {'search', 'count', 'expense', 'income'},
         'entry': {'expense', 'amount', 'customer', 'popup', 'option'},
-        'stats': {'title', *(f'line{n}' for n in range(7))},
         'settings': {'title', 'close', 'storage', 'export', 'import'},
     }
     expected = {
         'list': {'transactions': 8, 'result': '8 işlem listeleniyor', 'income': '+₺38.600,00', 'expense': '−₺1.900,00'},
         'entry': {'expenseSelected': True, 'amount': '2.250,00', 'date': '2026-11-24', 'customer': 'Örnek T', 'expanded': True, 'suggestion': 'Örnek Tedarikçi', 'suggestions': 1},
-        'stats': {'title': 'Hesap istatistikleri', 'lines': 7, 'counts': ['Toplam işlem8', 'Gelir işlemi4', 'Gider işlemi4']},
         'settings': {'title': 'Ayarlar ve yedekleme', 'nativeStorage': 'Veriler bu cihazda saklanır', 'export': 'Yedeği paylaş / Dosyalara kaydet', 'import': 'Dosyalardan yedek yükle', 'dialog': True},
     }
     if view not in required:
@@ -418,11 +409,10 @@ gate=next(item for item in tree.body if isinstance(item,ast.FunctionDef) and ite
 namespace={'json':json,'math':math,'re':re}
 exec(compile(ast.Module(body=[gate],type_ignores=[]),'generated-gallery-gate','exec'),namespace)
 check=namespace['capture_gallery_ui']
-keys={'list':['search','count','expense','income'],'entry':['expense','amount','customer','popup','option'],'stats':['title',*(f'line{n}' for n in range(7))],'settings':['title','close','storage','export','import']}[view]
+keys={'list':['search','count','expense','income'],'entry':['expense','amount','customer','popup','option'],'settings':['title','close','storage','export','import']}[view]
 content={
  'list':{'transactions':8,'result':'8 işlem listeleniyor','income':'+₺38.600,00','expense':'−₺1.900,00'},
  'entry':{'expenseSelected':True,'amount':'2.250,00','date':'2026-11-24','customer':'Örnek T','expanded':True,'suggestion':'Örnek Tedarikçi','suggestions':1},
- 'stats':{'title':'Hesap istatistikleri','lines':7,'counts':['Toplam işlem8','Gelir işlemi4','Gider işlemi4']},
  'settings':{'title':'Ayarlar ve yedekleme','nativeStorage':'Veriler bu cihazda saklanır','export':'Yedeği paylaş / Dosyalara kaydet','import':'Dosyalardan yedek yükle','dialog':True},
 }[view]
 report={'view':view,'ready':True,'tab':'add' if view=='entry' else 'network' if view=='settings' else view,'modalOpen':view=='settings','content':content,'visible':{key:True for key in keys},'bounds':{key:[200,380,240,20] for key in keys}}
@@ -649,7 +639,7 @@ function main() {
   }
   const family = options['--family'];
   const view = options['--view'] || 'accounts';
-  if (!options['--app'] || !Object.hasOwn(PREFERRED, family) || !VIEWS.includes(view)) throw new Error('Usage: node scripts/ios-app-store-screenshots.mjs --app <Debug simulator App.app> --family iPhone|iPad [--view accounts|list|entry|stats|settings|iap]; or --check. Workflow gallery mode expands to four independent new scenes.');
+  if (!options['--app'] || !Object.hasOwn(PREFERRED, family) || !VIEWS.includes(view)) throw new Error('Usage: node scripts/ios-app-store-screenshots.mjs --app <Debug simulator App.app> --family iPhone|iPad [--view accounts|list|entry|settings|iap]; or --check. Workflow gallery mode expands to three independent new scenes.');
   if (process.platform !== 'darwin') throw new Error('Native capture requires macOS and an installed matching Xcode/iOS Simulator runtime.');
   const app = resolve(ROOT, options['--app']);
   const data = fixture(family);

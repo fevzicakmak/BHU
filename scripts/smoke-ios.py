@@ -63,9 +63,9 @@ def safe_area_layout(output, device_type):
             safe = {key: number(report['safe'][key]) for key in ('top', 'right', 'bottom', 'left')}
             insets = {key: number(report['nativeWindowInsets'][key]) for key in ('top', 'bottom')}
             controls = report['controls']
-            expected = {'brand', *(f'header-{n}' for n in range(4)), *(f'nav-{n}' for n in range(4))}
+            expected = {'brand', *(f'header-{n}' for n in range(4)), *(f'nav-{n}' for n in range(3))}
             if not isinstance(controls, list) or len(controls) != len(expected) or {c['id'] for c in controls} != expected:
-                raise RuntimeError('Safe-area diagnostic must include the brand, all four header buttons and four navigation buttons.')
+                raise RuntimeError('Safe-area diagnostic must include the brand, all four header buttons and all three navigation buttons.')
             if not (width > 0 and height > 0 and -2 <= safe['left'] < safe['right'] <= width + 2
                     and -2 <= safe['top'] < safe['bottom'] <= height + 2):
                 raise RuntimeError('Native safe rectangle is not ready within the WebView viewport.')

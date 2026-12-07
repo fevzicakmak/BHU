@@ -20,6 +20,10 @@
     document.querySelectorAll('[data-autocomplete]').forEach(input => {
       if (active?.input !== input) configure(input);
     });
+    document.querySelectorAll('[data-autocomplete-customer]').forEach(button => {
+      button.setAttribute('aria-haspopup', 'listbox');
+      button.setAttribute('aria-expanded', String(active?.trigger === button));
+    });
     document.querySelectorAll('select[data-searchable]').forEach(select => {
       if (select.closest('.select-autocomplete')) return;
       const wrapper = document.createElement('div'); wrapper.className = 'select-autocomplete';
@@ -38,6 +42,7 @@
     current.input.setAttribute('aria-expanded', 'false');
     current.input.removeAttribute('aria-controls'); current.input.removeAttribute('aria-activedescendant');
     current.trigger?.setAttribute('aria-expanded', 'false');
+    current.trigger?.removeAttribute('aria-controls');
     current.popup.remove();
     if (restore) {
       const target = current.select?.isConnected ? current.select : current.input.isConnected ? current.input : null;
@@ -67,6 +72,7 @@
     active = { input, anchor, popup, list, status, select, trigger, options: [], index: -1, composing: false, interacting: false };
     input.setAttribute('aria-controls', list.id); input.setAttribute('aria-expanded', 'true');
     trigger?.setAttribute('aria-expanded', 'true');
+    trigger?.setAttribute('aria-controls', list.id);
     refresh();
   }
   function keepFieldVisible(input) {
@@ -84,7 +90,14 @@
     if (input.disabled || input.readOnly) return;
     if (suppressFocus === input.id) return;
     if (active?.input === input) { refresh(); return; }
-    keepFieldVisible(input); create(input, input);
+    const trigger = document.querySelector(`[data-autocomplete-customer="${CSS.escape(input.id)}"]`);
+    keepFieldVisible(input); create(input, input, null, trigger);
+  }
+  function openCustomer(trigger) {
+    const input = document.getElementById(trigger.dataset.autocompleteCustomer);
+    if (trigger.disabled || !input?.isConnected || input.disabled || input.readOnly) return;
+    input.focus({ preventScroll: true });
+    openText(input);
   }
   function openSelect(select, trigger) {
     if (!select?.isConnected || select.disabled) return;
@@ -113,7 +126,10 @@
     });
     if (!current.options.length) {
       const message = document.createElement('p'); message.className = 'autocomplete-empty';
-      message.textContent = current.select ? 'Eşleşen hesap yok. Mevcut seçim değişmedi.' : current.input.value ? 'Öneri bulunamadı. Yazdığınız değeri kullanabilirsiniz.' : 'Henüz öneri yok. Yeni bir değer yazabilirsiniz.';
+      message.textContent = current.select ? 'Eşleşen hesap yok. Mevcut seçim değişmedi.'
+        : current.input.dataset.autocomplete === 'customerName'
+          ? current.input.value ? 'Bu adla kayıtlı cari yok. Yazdığınız ad işlemle kaydedilir.' : 'Henüz kayıtlı cari yok. Bir ad yazıp işlemi kaydedin; sonraki girişte önerilir.'
+          : current.input.value ? 'Öneri bulunamadı. Yazdığınız değeri kullanabilirsiniz.' : 'Henüz öneri yok. Yeni bir değer yazabilirsiniz.';
       current.list.appendChild(message);
     }
     current.status.textContent = current.options.length ? `${current.options.length} öneri · Oklarla seçin, Enter ile kullanın` : current.select ? 'Hesap oluşturmak için hesaplar ekranını kullanın.' : 'Yeni bir değer yazabilirsiniz. Otomatik kayıt yapılmaz.';
@@ -187,8 +203,8 @@
   });
   document.addEventListener('pointerdown', event => {
     suppressClickUntil = 0;
-    const trigger = event.target.closest('[data-autocomplete-select]');
-    selectTap = event.pointerType !== 'mouse' && trigger && !trigger.disabled ? { pointer: event.pointerId, x: event.clientX, y: event.clientY, trigger, moved: false } : null;
+    const trigger = event.target.closest('[data-autocomplete-select], [data-autocomplete-customer]');
+    selectTap = event.pointerType !== 'mouse' && trigger && !trigger.disabled ? { pointer: event.pointerId, x: event.clientX, y: event.clientY, trigger, customer: Boolean(trigger.dataset.autocompleteCustomer), moved: false } : null;
     if (!active) return;
     if (active.popup.contains(event.target)) {
       active.interacting = true;
@@ -209,12 +225,14 @@
   document.addEventListener('pointerup', event => {
     if (selectTap?.pointer === event.pointerId) {
       const tap = selectTap; selectTap = null;
-      const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-autocomplete-select]');
+      const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest(tap.customer ? '[data-autocomplete-customer]' : '[data-autocomplete-select]');
       if (!tap.moved && hit === tap.trigger) {
         suppressClickUntil = Date.now() + 450;
         if (event.cancelable) event.preventDefault();
         event.stopImmediatePropagation();
-        openSelect(document.getElementById(tap.trigger.dataset.autocompleteSelect), tap.trigger); return;
+        if (tap.customer) openCustomer(tap.trigger);
+        else openSelect(document.getElementById(tap.trigger.dataset.autocompleteSelect), tap.trigger);
+        return;
       }
     }
     const current = active, tap = current?.tap;
@@ -246,6 +264,13 @@
     if (trigger && !trigger.disabled) {
       event.preventDefault(); event.stopImmediatePropagation(); openSelect(document.getElementById(trigger.dataset.autocompleteSelect), trigger); return;
     }
+    const customerTrigger = event.target.closest('[data-autocomplete-customer]');
+    if (customerTrigger && !customerTrigger.disabled) {
+      event.preventDefault(); event.stopImmediatePropagation(); openCustomer(customerTrigger); return;
+    }
+    // A dismissed popup leaves the text input focused. A new tap on that same
+    // input must reopen its history even though there is no second focusin.
+    if (!active && event.target.matches('[data-autocomplete]')) openText(event.target);
     if (active) active.interacting = false;
   }, true);
   document.addEventListener('input', event => {

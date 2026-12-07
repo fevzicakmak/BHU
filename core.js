@@ -24,13 +24,126 @@
     const date = new Date(`${value}T12:00:00Z`);
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }
-  function parseCents(value, allowZero = false) {
+  function moneyParts(value, incomplete = false) {
     const input = String(value).trim();
-    ensure(/^\d+(?:[.,]\d{1,2})?$/.test(input), 'Tutarı en fazla iki ondalık basamakla yazın (ör. 1250,50).');
-    const [whole, fraction = ''] = input.replace(',', '.').split('.');
+    if (input.length > 64) return null;
+    const decimal = incomplete ? '\\d{0,2}' : '\\d{1,2}';
+    if (new RegExp(`^\\d{1,3}(?:\\.\\d{3})+(?:,${decimal})?$`).test(input)) {
+      const comma = input.indexOf(',');
+      return { input, whole: (comma < 0 ? input : input.slice(0, comma)).replace(/\./g, ''), fraction: comma < 0 ? '' : input.slice(comma + 1), decimal: comma };
+    }
+    if (new RegExp(`^\\d+(?:[.,]${decimal})?$`).test(input) || incomplete && /^[.,]\d{0,2}$/.test(input)) {
+      const separator = input.search(/[.,]/);
+      return { input, whole: separator < 0 ? input : input.slice(0, separator), fraction: separator < 0 ? '' : input.slice(separator + 1), decimal: separator };
+    }
+    return null;
+  }
+  function parseCents(value, allowZero = false) {
+    const parts = moneyParts(value);
+    ensure(parts, 'Tutarı en fazla iki ondalık basamakla yazın (ör. 1.250,50).');
+    const { whole, fraction } = parts;
     const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
     ensure(Number.isSafeInteger(cents) && cents >= (allowZero ? 0 : 1) && cents <= MAX_CENTS, 'Tutar 0,01–10.000.000.000 TL arasında olmalı.');
     return cents;
+  }
+  function moneySelection(value, start, end) {
+    const clamp = n => Math.max(0, Math.min(value.length, Number.isFinite(n) ? Math.trunc(n) : value.length));
+    return [clamp(start), clamp(end ?? start)].sort((a, b) => a - b);
+  }
+  function unchangedMoney(value, start, end) {
+    [start, end] = moneySelection(value, start, end);
+    return { value, selectionStart: start, selectionEnd: end, accepted: false };
+  }
+  function moneyPosition(whole, digit) {
+    if (digit <= 0) return 0;
+    let seen = 0;
+    for (let i = 0; i < whole.length; i++) if (/\d/.test(whole[i]) && ++seen === digit) return i + 1;
+    return whole.length;
+  }
+  function moneyResult(whole, fraction, position, endPosition = position) {
+    const leading = whole.length - whole.replace(/^0+(?=\d)/, '').length;
+    whole = whole.replace(/^0+(?=\d)/, '') || '0';
+    fraction = fraction.padEnd(2, '0');
+    if (!/^\d+$/.test(whole) || !/^\d{2}$/.test(fraction)) return null;
+    try { parseCents(`${whole},${fraction}`, true); } catch (_) { return null; }
+    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const value = `${grouped},${fraction}`;
+    const place = p => p.fraction ? grouped.length + 1 + Math.max(0, Math.min(2, p.index)) : moneyPosition(grouped, Math.max(0, p.index - leading));
+    return { value, selectionStart: place(position), selectionEnd: place(endPosition), accepted: true };
+  }
+  /** Render whole lira and two kuruş digits immediately; the caret stays in its numeric section. */
+  function formatMoneyInput(value, start = String(value).length, end = start) {
+    value = String(value); [start, end] = moneySelection(value, start, end);
+    if (!value.trim()) return { value: '', selectionStart: 0, selectionEnd: 0, accepted: true };
+    const parts = moneyParts(value, true);
+    if (!parts) return unchangedMoney(value, start, end);
+    const trim = value.length - value.trimStart().length;
+    const position = cursor => {
+      cursor = Math.max(0, cursor - trim);
+      if (parts.decimal >= 0 && cursor > parts.decimal) return { fraction: true, index: parts.input.slice(parts.decimal + 1, cursor).replace(/\D/g, '').length };
+      return { fraction: false, index: parts.input.slice(0, parts.decimal < 0 ? cursor : Math.min(cursor, parts.decimal)).replace(/\D/g, '').length };
+    };
+    return moneyResult(parts.whole, parts.fraction, position(start), position(end)) || unchangedMoney(value, start, end);
+  }
+  /** Apply beforeinput edits to a formatted TL field without treating generated ,00 as typed digits. */
+  function editMoneyInput(value, start, end, { inputType = 'insertText', data = null } = {}) {
+    value = String(value); [start, end] = moneySelection(value, start, end);
+    const previous = unchangedMoney(value, start, end);
+    const current = formatMoneyInput(value, start, end);
+    if (!current.accepted) return previous;
+    value = current.value; start = current.selectionStart; end = current.selectionEnd;
+    const comma = value.indexOf(','), whole = comma < 0 ? '' : value.slice(0, comma).replace(/\./g, ''), fraction = comma < 0 ? '' : value.slice(comma + 1);
+    const position = cursor => cursor > comma && comma >= 0
+      ? { fraction: true, index: cursor - comma - 1 }
+      : { fraction: false, index: value.slice(0, cursor).replace(/\D/g, '').length };
+    const from = position(start), to = position(end), all = start === 0 && end === value.length;
+    const apply = (w, f, p, deleting = false) => {
+      if (deleting && !w && !/[1-9]/.test(f)) return { value: '', selectionStart: 0, selectionEnd: 0, accepted: true };
+      return moneyResult(w, f, p) || previous;
+    };
+    if (inputType.startsWith('insert')) {
+      if (typeof data !== 'string' || !data.length) return previous;
+      if ((data === ',' || data === '.') && start === end) {
+        if (!value) return moneyResult('0', '', { fraction: true, index: 0 });
+        return { value, selectionStart: comma + 1, selectionEnd: comma + 1, accepted: true };
+      }
+      if (all || !value) {
+        const formatted = formatMoneyInput(data);
+        return formatted.accepted ? formatted : previous;
+      }
+      if (!/^\d+$/.test(data)) {
+        const raw = value.slice(0, start) + data + value.slice(end);
+        const formatted = formatMoneyInput(raw, start + data.length);
+        return formatted.accepted ? formatted : previous;
+      }
+      if (from.fraction) {
+        if (!to.fraction || from.index + data.length > 2) return previous;
+        const replaced = end > start ? to.index : from.index + data.length;
+        return apply(whole, (fraction.slice(0, from.index) + data + fraction.slice(replaced)).padEnd(2, '0'), { fraction: true, index: from.index + data.length });
+      }
+      const tail = to.fraction ? whole.length : to.index;
+      const nextFraction = to.fraction ? fraction.slice(to.index).padEnd(2, '0') : fraction;
+      return apply(whole.slice(0, from.index) + data + whole.slice(tail), nextFraction, { fraction: false, index: from.index + data.length });
+    }
+    if (!['deleteContentBackward', 'deleteContentForward', 'deleteByCut'].includes(inputType)) return previous;
+    if (!value) return previous;
+    if (all) return { value: '', selectionStart: 0, selectionEnd: 0, accepted: true };
+    if (start !== end) {
+      const w = from.fraction ? whole : whole.slice(0, from.index) + whole.slice(to.fraction ? whole.length : to.index);
+      const f = to.fraction ? fraction.slice(0, from.fraction ? from.index : 0) + fraction.slice(to.index) : fraction;
+      return apply(w, f, from, true);
+    }
+    if (inputType === 'deleteByCut') return previous;
+    if (from.fraction) {
+      const index = inputType === 'deleteContentBackward' ? from.index - 1 : from.index;
+      if (index < 0) return { value, selectionStart: comma, selectionEnd: comma, accepted: true };
+      if (index >= 2) return previous;
+      return apply(whole, fraction.slice(0, index) + fraction.slice(index + 1), { fraction: true, index }, true);
+    }
+    const index = inputType === 'deleteContentBackward' ? from.index - 1 : from.index;
+    if (index < 0) return previous;
+    if (index >= whole.length) return { value, selectionStart: comma + 1, selectionEnd: comma + 1, accepted: true };
+    return apply(whole.slice(0, index) + whole.slice(index + 1), fraction, { fraction: false, index }, true);
   }
   function roundCents(value) {
     const [coefficient, exponent = '0'] = String(value).split('e');
@@ -160,6 +273,6 @@
     storage.setItem(key, serialized); // Exceptions must reach the UI. Never acknowledge failed writes.
     return { state: normalized, raw: serialized };
   }
-  return { MAX_CENTS, MAX_FILE_BYTES, MIME_TYPES, normalizeName, localDate, validDate, parseCents, roundCents, centsInput,
+  return { MAX_CENTS, MAX_FILE_BYTES, MIME_TYPES, normalizeName, localDate, validDate, parseCents, formatMoneyInput, editMoneyInput, roundCents, centsInput,
     safeSum, attachment, normalizeState, descendants, totals, filterTransactions, saveSnapshot };
 });

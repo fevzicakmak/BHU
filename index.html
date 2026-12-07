@@ -8,12 +8,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>BHU | Kasa Takibi</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css?v=7">
-  <script src="core.js?v=4" defer></script>
+  <link rel="stylesheet" href="styles.css?v=8">
+  <script src="core.js?v=5" defer></script>
   <script src="suggestions.js?v=4" defer></script>
   <script src="native.js?v=5" defer></script>
-  <script src="app.js?v=7" defer></script>
-  <script src="autocomplete.js?v=6" defer></script>
+  <script src="app.js?v=8" defer></script>
+  <script src="autocomplete.js?v=7" defer></script>
   <script src="drag.js?v=6" defer></script>
 </head>
 <body>
@@ -24,7 +24,7 @@
       <div class="topbar-inner">
         <div class="brand"><span class="brand-mark" aria-hidden="true">₺</span><div><h1>BHU</h1><p id="active-kasa-label">Hesaplar yükleniyor…</p></div></div>
         <div class="header-actions">
-          <button class="header-button accent" data-action="open-flow" title="Hesap ağ şeması" aria-label="Hesap ağ şemasını aç"><span aria-hidden="true">⌘</span><b>Hesaplar</b></button>
+          <button class="header-button accent" data-action="open-flow" title="Alt/üst hesap şeması" aria-label="Alt/üst hesap şemasını aç"><span aria-hidden="true">⌘</span><b>Hesaplar</b></button>
           <button class="header-button" data-action="open-settings" aria-label="Ayarlar ve yedekleme" title="Ayarlar ve yedekleme">⚙</button>
           <button id="account-menu-button" class="header-button account-switch" data-action="toggle-account-menu" aria-expanded="false" aria-controls="account-menu"><span id="account-button-label">Hesap Seç</span><span aria-hidden="true">⌄</span></button>
           <button class="header-button icon-only" data-action="add-account" aria-label="Yeni ana hesap oluştur" title="Yeni ana hesap">＋</button>
@@ -41,9 +41,8 @@
     </main>
     <nav id="bottom-nav" class="bottom-nav safe-bottom" aria-label="Ana gezinme">
       <button data-tab="list" class="nav-item"><span aria-hidden="true">☷</span><small>İşlemler</small></button>
-      <button data-tab="network" class="nav-item active"><span aria-hidden="true">⌘</span><small>Hesap ağ şeması</small></button>
+      <button data-tab="network" class="nav-item active"><span aria-hidden="true">⌘</span><small>Alt/üst hesap şeması</small></button>
       <button data-tab="add" class="nav-item add-nav"><span aria-hidden="true">＋</span><small>İşlem ekle</small></button>
-      <button data-tab="stats" class="nav-item"><span aria-hidden="true">▥</span><small>İstatistik</small></button>
     </nav>
   </div>
   <div id="modal-root"></div>

@@ -176,7 +176,11 @@ if __name__ == '__main__':
         passed('pending/cancelled purchases keep the form intact; verified purchase enables the second root')
 
         page.evaluate('window.__setNativePro(false)')
-        page.locator('[data-tab="add"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
+        expect(page.locator('#form-account')).to_have_count(0)
+        expect(page.locator('button[name="saveAnother"]')).to_have_count(0)
+        expect(page.locator('#transaction-form button[type="submit"]')).to_have_count(1)
+        expect(page.locator('#form-account-label')).to_contain_text('Merkez')
         page.locator('#form-amount').fill('25,50')
         page.locator('#form-description').fill('Satın alma sonrası veri erişimi')
         if page.locator('.autocomplete-popup').count():
@@ -199,7 +203,7 @@ if __name__ == '__main__':
         close_modal(page)
         passed('revoked entitlement preserves existing data editing/export and blocks further root expansion')
 
-        page.locator('[data-tab="add"]').click()
+        page.locator('.nav-item[data-tab="add"]').click()
         page.locator('#form-amount').fill('7,50')
         page.locator('#form-description').fill('Başarısız yerel kayıt')
         if page.locator('.autocomplete-popup').count():
