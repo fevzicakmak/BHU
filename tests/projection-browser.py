@@ -20,6 +20,7 @@ def run(engine):
     page.locator('#form-date').fill(future)
     page.locator('#form-customer').fill('Müşteri A')
     page.locator('#form-description').fill('Vadeli alacak')
+    page.locator('#form-description').press('Escape')
     page.locator('.attachment-section summary').click()
     page.locator('#file-input').set_input_files({'name':'sozlesme.txt','mimeType':'text/plain','buffer':b'abc'})
     expect(page.locator('#form-attachments .attachment')).to_have_count(1)

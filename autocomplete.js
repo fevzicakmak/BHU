@@ -141,7 +141,8 @@
     if (!current || !current.anchor.isConnected) return;
     const rect = current.anchor.getBoundingClientRect();
     const viewport = window.visualViewport;
-    const topEdge = Math.max(8, viewport?.offsetTop || 0);
+    const topbar = document.querySelector('.topbar');
+    const topEdge = Math.max(8, viewport?.offsetTop || 0, current.anchor.closest('.modal') ? 0 : (topbar?.getBoundingClientRect().bottom || 0) + 6);
     let bottomEdge = Math.min(innerHeight, (viewport?.offsetTop || 0) + (viewport?.height || innerHeight)) - 8;
     const nav = document.querySelector('.bottom-nav');
     if (!current.anchor.closest('.modal') && nav) bottomEdge = Math.min(bottomEdge, nav.getBoundingClientRect().top - 8);
@@ -152,11 +153,14 @@
     current.popup.style.left = `${Math.max(10, Math.min(rect.left, innerWidth - width - 10))}px`;
     const below = bottomEdge - rect.bottom - 5, above = rect.top - topEdge - 5;
     const useAbove = below < 160 && above > below;
-    const room = Math.max(90, useAbove ? above : below);
+    const available = useAbove ? above : below;
+    if (available < 100) { current.popup.style.visibility = 'hidden'; return; }
+    const room = available;
     const overhead = current.select ? 112 : 64;
     current.list.style.maxHeight = `${Math.max(48, Math.min(current.select ? 260 : 208, room - overhead))}px`;
     const height = current.popup.getBoundingClientRect().height;
-    current.popup.style.top = `${Math.max(topEdge, useAbove ? rect.top - height - 5 : rect.bottom + 5)}px`;
+    if(height > room){ current.popup.style.visibility='hidden'; return; }
+    current.popup.style.top = `${Math.max(topEdge, Math.min(bottomEdge-height, useAbove ? rect.top - height - 5 : rect.bottom + 5))}px`;
   }
   function schedulePosition(event) {
     if (!active || (event?.target instanceof Node && active.popup.contains(event.target))) return;
