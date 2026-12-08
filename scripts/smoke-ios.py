@@ -63,9 +63,9 @@ def safe_area_layout(output, device_type):
             safe = {key: number(report['safe'][key]) for key in ('top', 'right', 'bottom', 'left')}
             insets = {key: number(report['nativeWindowInsets'][key]) for key in ('top', 'bottom')}
             controls = report['controls']
-            expected = {'brand', *(f'header-{n}' for n in range(4)), *(f'nav-{n}' for n in range(3))}
+            expected = {'brand', *(f'header-{n}' for n in range(4)), *(f'nav-{n}' for n in range(4))}
             if not isinstance(controls, list) or len(controls) != len(expected) or {c['id'] for c in controls} != expected:
-                raise RuntimeError('Safe-area diagnostic must include the brand, all four header buttons and all three navigation buttons.')
+                raise RuntimeError('Safe-area diagnostic must include the brand, all four header buttons and all four navigation buttons.')
             if not (width > 0 and height > 0 and -2 <= safe['left'] < safe['right'] <= width + 2
                     and -2 <= safe['top'] < safe['bottom'] <= height + 2):
                 raise RuntimeError('Native safe rectangle is not ready within the WebView viewport.')
@@ -405,9 +405,26 @@ def main():
                      '-maximum-concurrent-test-simulator-destinations', '1',
                      'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'CODE_SIGNING_REQUIRED=NO', 'test'],
                     limit=600, cwd=package, stage='Run real native storage XCTest suite', log_path=test_log)
-            summary_text = command(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', str(result_bundle)],
-                                   limit=30, stage='Read native XCTest result summary')
-            summary = json.loads(summary_text)
+            # A successful xcodebuild exit alone is insufficient: parse the actual
+            # result bundle. xcresulttool can be slow on loaded hosted Macs.
+            if not result_bundle.is_dir():
+                raise RuntimeError('Native XCTest result bundle is missing.')
+            summary = None
+            for attempt, limit in enumerate((120, 180, 240), 1):
+                try:
+                    summary_text = command(['xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', str(result_bundle)],
+                                           limit=limit, stage=f'Read native XCTest result summary attempt {attempt}')
+                    summary = json.loads(summary_text)
+                    if not isinstance(summary, dict) or not {'passedTests', 'failedTests', 'skippedTests', 'totalTestCount'} <= summary.keys():
+                        raise RuntimeError('Incomplete native XCTest summary.')
+                    break
+                except (TimeoutError, RuntimeError, ValueError) as error:
+                    if attempt == 3:
+                        raise
+                    print(f'Native XCTest summary unavailable; retrying: {error}', flush=True)
+                    time.sleep(2)
+            if summary is None:
+                raise RuntimeError('Native XCTest summary was not verified.')
             (ARTIFACTS / 'native-ios-storage-summary.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
             passed = int(summary.get('passedTests', 0))
             failed = int(summary.get('failedTests', 0))

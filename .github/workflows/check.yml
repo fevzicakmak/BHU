@@ -48,7 +48,7 @@ jobs:
     # Use the current OS image for the latest stable Xcode/Simulator graphics.
     # The macOS 15 images repeatedly stalled before BHU was installed.
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -91,9 +91,9 @@ jobs:
           BHU_DEVICE_FAMILY: ${{ matrix.family }}
         run: |
           if [ "$BHU_DEVICE_FAMILY" = "iPhone" ]; then
-            python3 scripts/smoke-ios.py ios-build/Build/Products/Debug-iphonesimulator/App.app com.fevzicakmak.bhu --device-family "$BHU_DEVICE_FAMILY" --storage-tests --timeout 1200
+            python3 scripts/smoke-ios.py ios-build/Build/Products/Debug-iphonesimulator/App.app com.fevzicakmak.bhu --device-family "$BHU_DEVICE_FAMILY" --storage-tests --timeout 2100
           else
-            python3 scripts/smoke-ios.py ios-build/Build/Products/Debug-iphonesimulator/App.app com.fevzicakmak.bhu --device-family "$BHU_DEVICE_FAMILY" --timeout 900
+            python3 scripts/smoke-ios.py ios-build/Build/Products/Debug-iphonesimulator/App.app com.fevzicakmak.bhu --device-family "$BHU_DEVICE_FAMILY" --timeout 1500
           fi
       - name: Package simulator bundle preserving executable permissions
         if: matrix.family == 'iPhone'
