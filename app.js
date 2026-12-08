@@ -158,6 +158,7 @@ function render() {
     try { txs = Core.filterTransactions(txs, filters); } catch (error) { txs = []; filterError = error.message; }
   }
   $('#app').classList.toggle('projection-view', currentTab === 'projection');
+  $('#tab-content').classList.remove('forecast-stale');
   $('#summary').innerHTML = account ? summaryHTML(txs) : '';
   $('#summary-caption').textContent = !account ? '' : currentTab === 'list' ? 'Listelenen işlemlerin toplamı · Dahil edilen alt hesaplarla birlikte' : 'Hesabın tüm dönem toplamı · Dahil edilen alt hesaplarla birlikte';
   $('#tab-content').innerHTML = currentTab === 'list' ? listHTML(txs, filterError) : currentTab === 'add' ? formHTML() : currentTab === 'projection' ? projectionHTML() : networkHTML();
@@ -694,7 +695,7 @@ document.addEventListener('submit', async event => {
   event.preventDefault();
   try {
     if (event.target.id === 'plan-form') await savePlan(event.target);
-    if (event.target.id === 'projection-form') { const count=Number($('#projection-count').value); const group=$('#projection-group').value; try { Core.horizonDate(today(),count,group); projectionCount=count; projectionGroup=group; render(); } catch(error) { showError(error,'#projection-error'); } }
+    if (event.target.id === 'projection-form') refreshProjection();
     if (event.target.id === 'transaction-form') await saveTransaction();
     if (event.target.id === 'account-form') await saveAccount(event.target);
     if (event.target.id === 'move-form') await saveMove(event.target);
@@ -753,12 +754,15 @@ document.addEventListener('compositionend', event => {
 });
 document.addEventListener('input', event => {
   const el = event.target;
+  if (el.id === 'projection-count') { refreshProjection(); return; }
   if (isMoneyInput(el) && !event.isComposing) normalizeMoneyInput(el);
   if (draftFields[el.id]) setDraftField(draftFields[el.id], el.value);
   if (filterFields[el.id]) { filters[filterFields[el.id]] = el.value; preserveFocusRender(); }
 });
 document.addEventListener('change', async event => {
   const el = event.target;
+  if (el.id === 'projection-group') { refreshProjection(true); return; }
+  if (el.id === 'projection-count') { refreshProjection(); return; }
   if (draftFields[el.id]) {
     setDraftField(draftFields[el.id], el.value);
     if (el.id === 'form-customer') refreshEntrySuggestions();
@@ -842,6 +846,35 @@ function forecastChart(forecast) {
   const ticks=Array.from({length:5},(_,i)=>low+(high-low)*i/4);
   return `<div class="forecast-legend"><span><i class="legend-income"></i>Gelir</span><span><i class="legend-expense"></i>Gider</span><span><i class="legend-balance"></i>Bakiye</span></div><div class="forecast-chart-scroll" tabindex="0" aria-label="Nakit akışı grafiği; yatay kaydırılabilir"><svg class="forecast-chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Gelir, gider ve tahmini bakiye grafiği"><rect x="${left}" y="${zero}" width="${right-left}" height="${Math.max(0,bottom-zero)}" fill="#fff1f1"/>${ticks.map(v=>`<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" stroke="#dbe5df"/><text x="${left-5}" y="${y(v)+4}" text-anchor="end" fill="#52675d" font-size="10">${compact(v)}</text>`).join('')}<line x1="${left}" x2="${right}" y1="${zero}" y2="${zero}" stroke="#aab9b2" stroke-dasharray="4 3"/>${groups.map((r,i)=>`<g><title>${dateText(r.end)}: Gelir ${money(r.income)}, gider ${money(r.expense)}, bakiye ${money(r.balance)}</title><rect x="${x(i)-bar-2}" y="${y(r.income)}" width="${bar}" height="${Math.max(0,zero-y(r.income))}" rx="2" fill="#16966b"/><rect x="${x(i)+2}" y="${zero}" width="${bar}" height="${Math.max(0,y(-r.expense)-zero)}" rx="2" fill="#d94b50"/><text x="${x(i)}" y="194" font-size="10" text-anchor="middle" fill="#52675d">${r.end.slice(8)}.${r.end.slice(5,7)}</text><text x="${x(i)}" y="207" font-size="9" text-anchor="middle" fill="#52675d">${r.end.slice(0,4)}</text></g>`).join('')}<polyline points="${path}" stroke="#2464c5" stroke-width="2.8" stroke-linejoin="round" fill="none"/>${groups.map((r,i)=>`<circle cx="${x(i)}" cy="${y(r.balance)}" r="4" fill="${r.balance<0?'#b42328':'#2464c5'}" stroke="white" stroke-width="1.3"><title>${money(r.balance)}</title></circle>`).join('')}</svg></div><p class="field-hint">${stride>1?'Grafikte '+stride+' dönem birleştirildi; ayrıntılar tabloda. ':''}Kırmızı alan sıfırın altındaki nakit açığını gösterir. Grafiği yana kaydırabilirsiniz.</p>`;
 }
+const projectionLimits={daily:3650,weekly:520,monthly:120,yearly:10};
+function refreshProjection(unitChanged=false) {
+  const countInput=$('#projection-count'), groupInput=$('#projection-group'), error=$('#projection-error');
+  if(!countInput||!groupInput||!error)return;
+  const group=groupInput.value, max=projectionLimits[group];
+  countInput.max=String(max);
+  let count=Number(countInput.value);
+  if(unitChanged && Number.isInteger(count) && count>max){count=max;countInput.value=String(count);}
+  try {
+    Core.horizonDate(today(),count,group);
+    projectionCount=count;projectionGroup=group;
+    const next=document.createElement('template');
+    next.innerHTML=projectionHTML();
+    // Keep the actual input elements mounted, so typing never loses keyboard focus.
+    const current=$('#tab-content');
+    for(const selector of ['.forecast-hero','.forecast-totals','.forecast-min','.forecast-chart-panel','.forecast-periods']){
+      const old=current.querySelector(selector), fresh=next.content.querySelector(selector);
+      if(!old||!fresh)throw new Error('Projeksiyon hesaplanamadı.');
+      old.replaceWith(fresh);
+    }
+    error.textContent='';
+    countInput.removeAttribute('aria-invalid');
+    current.classList.remove('forecast-stale');
+  }catch(e){
+    error.textContent=e.message+' Son geçerli sonuç gösteriliyor.';
+    countInput.setAttribute('aria-invalid','true');
+    $('#tab-content').classList.add('forecast-stale');
+  }
+}
 function projectionHTML() {
   const ids=descendants(state.activeKasaId,true), plans=(state.plans||[]).filter(p=>ids.has(p.kasaId));
   let forecast, projectionEnd;
@@ -849,7 +882,7 @@ function projectionHTML() {
   const overdue=plans.flatMap(p=>Core.planOccurrences(p,p.startDate,today())).sort((a,b)=>a.date.localeCompare(b.date));
   return `<section class="panel projection-panel forecast-overview">
     <header class="forecast-heading"><div><p class="forecast-kicker">NAKİT AKIŞI</p><h2>Projeksiyon</h2><p class="field-hint">${esc(activeAccount().name)} · Dahil edilen alt hesaplar</p></div></header>
-    <form id="projection-form" class="forecast-controls"><div class="forecast-fields"><div class="field"><label for="projection-count">Süre</label><input id="projection-count" type="number" inputmode="numeric" min="1" max="3650" step="1" value="${projectionCount}" required></div><div class="field"><label for="projection-group">Zaman birimi</label><select id="projection-group">${Object.entries({daily:'Gün',weekly:'Hafta',monthly:'Ay',yearly:'Yıl'}).map(([k,v])=>`<option value="${k}" ${projectionGroup===k?'selected':''}>${v}</option>`).join('')}</select></div></div><button class="primary-button forecast-calculate" type="submit">Projeksiyonu hesapla</button><p id="projection-error" class="inline-error" role="alert" tabindex="-1"></p></form>
+    <form id="projection-form" class="forecast-controls"><div class="forecast-fields"><div class="field"><label for="projection-count">Süre</label><input id="projection-count" type="number" inputmode="numeric" min="1" max="${projectionLimits[projectionGroup]}" step="1" value="${projectionCount}" required></div><div class="field"><label for="projection-group">Zaman birimi</label><select id="projection-group">${Object.entries({daily:'Gün',weekly:'Hafta',monthly:'Ay',yearly:'Yıl'}).map(([k,v])=>`<option value="${k}" ${projectionGroup===k?'selected':''}>${v}</option>`).join('')}</select></div></div><p id="projection-error" class="inline-error" role="status" aria-live="polite" tabindex="-1"></p></form>
     <div class="forecast-hero ${forecast.balance<0?'forecast-negative':''}"><small>${dateText(projectionEnd)} · Tahmini bakiye</small><strong>${money(forecast.balance)}</strong><span>Bugünkü bakiye: ${money(forecast.opening)}</span></div>
     <div class="forecast-totals"><div><small>↗ Beklenen gelir</small><strong class="income-text">${money(forecast.income)}</strong></div><div><small>↘ Beklenen gider</small><strong class="expense-text">${money(forecast.expense)}</strong></div></div>
     <div class="forecast-min ${forecast.minBalance<0?'forecast-risk':''}"><span>${forecast.minBalance<0?'⚠ Nakit açığı riski':'En düşük tahmini bakiye'}</span><strong>${money(forecast.minBalance)}</strong></div>
