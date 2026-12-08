@@ -394,3 +394,5 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-v
 
 /* Keep the optional empty iOS date field aligned with recurrence selector. */
 #transaction-form .entry-plan-fields input[type=date],#transaction-form .entry-plan-fields select{display:block;height:44px;min-height:44px;max-width:100%;font-size:16px}.entry-frequency-toggle button{white-space:normal;line-height:1.15}.entry-plan-fields label{min-height:18px}
+
+.archive-shortcut{display:flex;justify-content:flex-end;margin:5px 0}.forecast-plan-buttons{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}@media print{.projection-view .projection-table{max-height:none;overflow:visible}.projection-view .forecast-chart-scroll{overflow:visible}.projection-view .forecast-chart{width:100%;min-width:0;height:auto}.projection-view .forecast-controls,.projection-view .forecast-plan-buttons,.projection-view .forecast-details button{display:none!important}.projection-view details:not([open]){display:none}}

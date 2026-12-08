@@ -173,7 +173,7 @@
     return { id: value.id, name, type: value.type, size: value.size, url: value.url };
   }
   const planFrequencies = ['once','weekly','monthly','quarterly','yearly'];
-  function normalizePlans(value, ids) {
+  function normalizePlans(value, ids, fileIds) {
     ensure(Array.isArray(value) && value.length <= 1000, 'Plan listesi geçersiz (en fazla 1000).');
     const seen = new Set();
     return value.map(p => {
@@ -183,7 +183,14 @@
       ensure(validDate(p.startDate) && (!p.endDate || validDate(p.endDate) && p.endDate >= p.startDate), 'Plan tarihleri geçersiz.');
       ensure(Number.isSafeInteger(p.amountCents) && p.amountCents > 0 && p.amountCents <= MAX_CENTS, 'Plan tutarı geçersiz.');
       ensure(p.settled === undefined || Array.isArray(p.settled) && p.settled.length <= 10000 && p.settled.every(validDate), 'Gerçekleşen plan tarihleri geçersiz.');
-      return { id:p.id, kasaId:p.kasaId, type:p.type, amountCents:p.amountCents, title:text(p.title,200,'Plan adı',true).trim(), category:text(p.category ?? '',100,'Kategori'), startDate:p.startDate, endDate:p.endDate || '', frequency:p.frequency, settled:[...new Set(p.settled || [])].sort() };
+      ensure(p.archived === undefined || typeof p.archived === 'boolean', 'Arşiv durumu geçersiz.');
+      ensure(p.attachments === undefined || Array.isArray(p.attachments) && p.attachments.length <= 20, 'Plan belgeleri geçersiz.');
+      const extra = {};
+      if(p.customerName !== undefined) extra.customerName=text(p.customerName,200,'Cari adı');
+      if(p.description !== undefined) extra.description=text(p.description,2000,'Açıklama');
+      if(p.archived !== undefined) extra.archived=p.archived;
+      if(p.attachments !== undefined) extra.attachments=p.attachments.map(a=>{const f=attachment(a);ensure(!fileIds.has(f.id),'Belge kimliği tekrarlı.');fileIds.add(f.id);return f;});
+      return { ...extra, id:p.id, kasaId:p.kasaId, type:p.type, amountCents:p.amountCents, title:text(p.title,200,'Plan adı',true).trim(), category:text(p.category ?? '',100,'Kategori'), startDate:p.startDate, endDate:p.endDate || '', frequency:p.frequency, settled:[...new Set(p.settled || [])].sort() };
     });
   }
   function shiftPlanDate(date, n, frequency) {
@@ -199,6 +206,7 @@
   }
   function planOccurrences(plan, from, to) {
     const result=[], settled=new Set(plan.settled || []);
+    if(plan.archived)return result;
     for(let n=0;n<20000;n++) {
       if(n && plan.frequency==='once') break;
       const date=n?shiftPlanDate(plan.startDate,n,plan.frequency):plan.startDate;
@@ -308,12 +316,13 @@
         fileIds.add(file.id);
         return file;
       });
-      return { id: t.id, kasaId: t.kasaId, type: t.type, amountCents, date: t.date,
+      ensure(t.archived === undefined || typeof t.archived === 'boolean','Arşiv durumu geçersiz.');
+      return { ...(t.archived===undefined?{}:{archived:t.archived}), id: t.id, kasaId: t.kasaId, type: t.type, amountCents, date: t.date,
         customerName: text(t.customerName ?? '', 200, 'Cari adı'), description: text(t.description ?? '', 2000, 'Açıklama'),
         attachments, createdAt: timestamp(t.createdAt, `${t.date}T12:00:00.000Z`) };
     });
     safeSum(transactions.map(t => t.amountCents));
-    return { version: 2, kasalar, transactions, ...(value.plans === undefined ? {} : { plans: normalizePlans(value.plans, ids) }), activeKasaId: ids.has(value.activeKasaId) ? value.activeKasaId : (kasalar[0]?.id || null),
+    return { version: 2, kasalar, transactions, ...(value.plans === undefined ? {} : { plans: normalizePlans(value.plans, ids, fileIds) }), activeKasaId: ids.has(value.activeKasaId) ? value.activeKasaId : (kasalar[0]?.id || null),
       revision: typeof value.revision === 'string' && value.revision.length <= 120 ? value.revision : null };
   }
   function descendants(accounts, id, includedOnly = false) {
