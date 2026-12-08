@@ -391,3 +391,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-v
 #transaction-form input[type=date]::-webkit-date-and-time-value{margin:0;min-height:0}
 #transaction-form [hidden]{display:none!important}
 @media(max-width:350px){.entry-frequency{gap:5px}.entry-frequency-toggle button{font-size:11px}.entry-plan-fields{grid-template-columns:1fr}}
+
+/* Keep the optional empty iOS date field aligned with recurrence selector. */
+#transaction-form .entry-plan-fields input[type=date],#transaction-form .entry-plan-fields select{display:block;height:44px;min-height:44px;max-width:100%;font-size:16px}.entry-frequency-toggle button{white-space:normal;line-height:1.15}.entry-plan-fields label{min-height:18px}
