@@ -207,10 +207,19 @@
     }
     return result;
   }
-  function projection(plans, transactions, from, to, grouping='monthly') {
+  function horizonDate(from, count, grouping) {
+    ensure(validDate(from) && Number.isInteger(count) && count>=1 && ['daily','weekly','monthly','yearly'].includes(grouping),'Geçerli bir süre girin.');
+    const limits={daily:3650,weekly:520,monthly:120,yearly:10};
+    ensure(count<=limits[grouping],'En fazla 10 yıllık projeksiyon yapılabilir.');
+    if(grouping==='daily'||grouping==='weekly'){
+      const d=new Date(from+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+count*(grouping==='weekly'?7:1));return d.toISOString().slice(0,10);
+    }
+    return shiftPlanDate(from,count,grouping);
+  }
+  function projection(plans, transactions, from, to, grouping='monthly', duration=null) {
     ensure(validDate(from)&&validDate(to)&&from<=to,'Geçerli bir projeksiyon tarihi seçin.');
     ensure((Date.parse(to)-Date.parse(from))/86400000<=3660,'Projeksiyon en fazla 10 yıllık olabilir.');
-    ensure(['weekly','monthly','yearly'].includes(grouping),'Gruplama geçersiz.');
+    ensure(['daily','weekly','monthly','yearly'].includes(grouping),'Gruplama geçersiz.');
     let balance=totals(transactions.filter(t=>t.date<=from)).balance;
     const opening=balance, events=[];
     for(const plan of plans) {
@@ -221,10 +230,15 @@
     let cursor=from, i=0, rows=[], minBalance=opening;
     while(cursor<=to) {
       const d=new Date(cursor+'T12:00:00Z');
-      if(grouping==='weekly') d.setUTCDate(d.getUTCDate()+6);
-      else if(grouping==='monthly') d.setUTCMonth(d.getUTCMonth()+1,0);
-      else d.setUTCMonth(11,31);
-      const end=d.toISOString().slice(0,10)<to?d.toISOString().slice(0,10):to;
+      let boundary;
+      if(duration!==null) boundary=horizonDate(from,rows.length+1,grouping);
+      else {
+        if(grouping==='weekly') d.setUTCDate(d.getUTCDate()+6);
+        else if(grouping==='monthly') d.setUTCMonth(d.getUTCMonth()+1,0);
+        else if(grouping==='yearly') d.setUTCMonth(11,31);
+        boundary=d.toISOString().slice(0,10);
+      }
+      const end=boundary<to?boundary:to;
       let income=0,expense=0;
       while(i<events.length&&events[i].date<=end) {
         const date=events[i].date; let net=0;
@@ -342,5 +356,5 @@
     return { state: normalized, raw: serialized };
   }
   return { MAX_CENTS, MAX_FILE_BYTES, MIME_TYPES, normalizeName, localDate, validDate, parseCents, formatMoneyInput, editMoneyInput, roundCents, centsInput,
-    safeSum, attachment, normalizeState, descendants, totals, filterTransactions, saveSnapshot, planOccurrences, projection };
+    safeSum, attachment, normalizeState, descendants, totals, filterTransactions, saveSnapshot, planOccurrences, projection, horizonDate };
 });

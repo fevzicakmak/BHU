@@ -1,0 +1,3 @@
+const test=require('node:test'),assert=require('node:assert/strict'),C=require('../core.js');
+test('duration supports days weeks months years and month end',()=>{assert.equal(C.horizonDate('2026-12-08',12,'weekly'),'2027-03-02');assert.equal(C.horizonDate('2026-01-31',1,'monthly'),'2026-02-28');assert.equal(C.horizonDate('2024-02-29',1,'yearly'),'2025-02-28');assert.equal(C.horizonDate('2026-12-08',3,'daily'),'2026-12-11');assert.throws(()=>C.horizonDate('2026-12-08',0,'daily'));});
+test('rolling duration has exactly selected periods',()=>{for(const unit of ['daily','weekly','monthly','yearly']){const from='2026-12-08',end=C.horizonDate(from,3,unit),r=C.projection([],[],from,end,unit,3);assert.equal(r.rows.length,3);assert.equal(r.rows[2].end,end);}});
