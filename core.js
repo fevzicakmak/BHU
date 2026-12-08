@@ -172,6 +172,74 @@
     ensure(bytes === value.size, 'Belge boyutu ile içeriği uyuşmuyor.');
     return { id: value.id, name, type: value.type, size: value.size, url: value.url };
   }
+  const planFrequencies = ['once','weekly','monthly','quarterly','yearly'];
+  function normalizePlans(value, ids) {
+    ensure(Array.isArray(value) && value.length <= 1000, 'Plan listesi geçersiz (en fazla 1000).');
+    const seen = new Set();
+    return value.map(p => {
+      ensure(p && validId(p.id) && !seen.has(p.id) && ids.has(p.kasaId), 'Plan kimliği veya hesabı geçersiz.');
+      seen.add(p.id);
+      ensure(['income','expense'].includes(p.type) && planFrequencies.includes(p.frequency), 'Plan türü geçersiz.');
+      ensure(validDate(p.startDate) && (!p.endDate || validDate(p.endDate) && p.endDate >= p.startDate), 'Plan tarihleri geçersiz.');
+      ensure(Number.isSafeInteger(p.amountCents) && p.amountCents > 0 && p.amountCents <= MAX_CENTS, 'Plan tutarı geçersiz.');
+      ensure(p.settled === undefined || Array.isArray(p.settled) && p.settled.length <= 10000 && p.settled.every(validDate), 'Gerçekleşen plan tarihleri geçersiz.');
+      return { id:p.id, kasaId:p.kasaId, type:p.type, amountCents:p.amountCents, title:text(p.title,200,'Plan adı',true).trim(), category:text(p.category ?? '',100,'Kategori'), startDate:p.startDate, endDate:p.endDate || '', frequency:p.frequency, settled:[...new Set(p.settled || [])].sort() };
+    });
+  }
+  function shiftPlanDate(date, n, frequency) {
+    const d = new Date(date+'T12:00:00Z');
+    if (frequency === 'weekly') d.setUTCDate(d.getUTCDate()+7*n);
+    else {
+      const day=d.getUTCDate(), step=frequency==='monthly'?1:frequency==='quarterly'?3:12;
+      d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth()+step*n);
+      const last=new Date(d); last.setUTCMonth(last.getUTCMonth()+1,0);
+      d.setUTCDate(Math.min(day,last.getUTCDate()));
+    }
+    return d.toISOString().slice(0,10);
+  }
+  function planOccurrences(plan, from, to) {
+    const result=[], settled=new Set(plan.settled || []);
+    for(let n=0;n<20000;n++) {
+      if(n && plan.frequency==='once') break;
+      const date=n?shiftPlanDate(plan.startDate,n,plan.frequency):plan.startDate;
+      if(!validDate(date) || date>to || (plan.endDate && date>plan.endDate)) break;
+      if(date>=from && !settled.has(date)) result.push({date,plan});
+    }
+    return result;
+  }
+  function projection(plans, transactions, from, to, grouping='monthly') {
+    ensure(validDate(from)&&validDate(to)&&from<=to,'Geçerli bir projeksiyon tarihi seçin.');
+    ensure((Date.parse(to)-Date.parse(from))/86400000<=3660,'Projeksiyon en fazla 10 yıllık olabilir.');
+    ensure(['weekly','monthly','yearly'].includes(grouping),'Gruplama geçersiz.');
+    let balance=totals(transactions.filter(t=>t.date<=from)).balance;
+    const opening=balance, events=[];
+    for(const plan of plans) {
+      for(const e of planOccurrences(plan,from,to)) events.push({date:e.date,type:plan.type,amountCents:plan.amountCents,planId:plan.id,title:plan.title});
+    }
+    for(const t of transactions) if(t.date>from&&t.date<=to) events.push({date:t.date,type:t.type,amountCents:t.amountCents,title:t.description||t.customerName||'Kayıtlı işlem'});
+    events.sort((a,b)=>a.date.localeCompare(b.date));
+    let cursor=from, i=0, rows=[], minBalance=opening;
+    while(cursor<=to) {
+      const d=new Date(cursor+'T12:00:00Z');
+      if(grouping==='weekly') d.setUTCDate(d.getUTCDate()+6);
+      else if(grouping==='monthly') d.setUTCMonth(d.getUTCMonth()+1,0);
+      else d.setUTCMonth(11,31);
+      const end=d.toISOString().slice(0,10)<to?d.toISOString().slice(0,10):to;
+      let income=0,expense=0;
+      while(i<events.length&&events[i].date<=end) {
+        const date=events[i].date; let net=0;
+        while(i<events.length&&events[i].date===date) {
+          const e=events[i++]; if(e.type==='income') income=safeSum([income,e.amountCents]); else expense=safeSum([expense,e.amountCents]);
+          net=safeSum([net,e.type==='income'?e.amountCents:-e.amountCents]);
+        }
+        balance=safeSum([balance,net]); minBalance=Math.min(minBalance,balance);
+      }
+      rows.push({start:cursor,end,income,expense,balance});
+      if(end===to) break;
+      const next=new Date(end+'T12:00:00Z'); next.setUTCDate(next.getUTCDate()+1); cursor=next.toISOString().slice(0,10);
+    }
+    return {opening,balance,minBalance,rows,events,income:safeSum(rows.map(r=>r.income)),expense:safeSum(rows.map(r=>r.expense))};
+  }
   function normalizeState(value) {
     ensure(value && typeof value === 'object' && [undefined, 1, 2].includes(value.version), 'Yedek sürümü desteklenmiyor.');
     ensure(Array.isArray(value.kasalar) && value.kasalar.length <= 500, 'Hesap listesi geçersiz (en fazla 500 hesap).');
@@ -231,7 +299,7 @@
         attachments, createdAt: timestamp(t.createdAt, `${t.date}T12:00:00.000Z`) };
     });
     safeSum(transactions.map(t => t.amountCents));
-    return { version: 2, kasalar, transactions, activeKasaId: ids.has(value.activeKasaId) ? value.activeKasaId : (kasalar[0]?.id || null),
+    return { version: 2, kasalar, transactions, ...(value.plans === undefined ? {} : { plans: normalizePlans(value.plans, ids) }), activeKasaId: ids.has(value.activeKasaId) ? value.activeKasaId : (kasalar[0]?.id || null),
       revision: typeof value.revision === 'string' && value.revision.length <= 120 ? value.revision : null };
   }
   function descendants(accounts, id, includedOnly = false) {
@@ -274,5 +342,5 @@
     return { state: normalized, raw: serialized };
   }
   return { MAX_CENTS, MAX_FILE_BYTES, MIME_TYPES, normalizeName, localDate, validDate, parseCents, formatMoneyInput, editMoneyInput, roundCents, centsInput,
-    safeSum, attachment, normalizeState, descendants, totals, filterTransactions, saveSnapshot };
+    safeSum, attachment, normalizeState, descendants, totals, filterTransactions, saveSnapshot, planOccurrences, projection };
 });

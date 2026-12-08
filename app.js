@@ -159,7 +159,7 @@ function render() {
   }
   $('#summary').innerHTML = account ? summaryHTML(txs) : '';
   $('#summary-caption').textContent = !account ? '' : currentTab === 'list' ? 'Listelenen işlemlerin toplamı · Dahil edilen alt hesaplarla birlikte' : 'Hesabın tüm dönem toplamı · Dahil edilen alt hesaplarla birlikte';
-  $('#tab-content').innerHTML = currentTab === 'list' ? listHTML(txs, filterError) : currentTab === 'add' ? formHTML() : networkHTML();
+  $('#tab-content').innerHTML = currentTab === 'list' ? listHTML(txs, filterError) : currentTab === 'add' ? formHTML() : currentTab === 'projection' ? projectionHTML() : networkHTML();
   const menu = $('#account-menu');
   if (!menu.classList.contains('hidden')) menu.innerHTML = accountMenuHTML();
   updateSaveButtons();
@@ -208,7 +208,7 @@ function formHTML() {
   return `<form id="transaction-form" class="panel form-panel" novalidate>
     <div class="form-heading"><div><p class="eyebrow">KASA HAREKETİ</p><h2>${draft.id ? 'İşlemi düzenle' : 'Yeni işlem'}</h2><p id="form-account-label" class="field-hint">Kayıt hesabı: ${esc(account?.name || 'Hesap bulunamadı')}</p></div>${draft.dirty || draft.id ? '<button type="button" class="link-button" data-action="reset-draft">Yeni işlem</button>' : ''}</div>
     <div class="form-body"><div class="type-toggle">${[['income', '＋ Gelir'], ['expense', '− Gider']].map(([type, label]) => `<button type="button" data-form-type="${type}" class="${draft.type === type ? `selected ${type}` : ''}" aria-pressed="${draft.type === type}">${label}</button>`).join('')}</div>
-    <div class="field amount-field"><label for="form-amount">Tutar (₺) <span aria-hidden="true">*</span></label><div class="amount-entry"><span aria-hidden="true">₺</span><input id="form-amount" data-money-input name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="0,00" value="${esc(draft.amount)}" aria-describedby="amount-help form-error"><button type="button" class="calc-trigger" data-action="open-calculator" aria-label="Hesap makinesini aç">⌗</button></div><p id="amount-help" class="field-hint">Tutar yazdıkça biçimlenir (1.234,00). Kuruş için virgül kullanın.</p></div>
+    ${!draft.id ? `<button type="button" class="secondary-button" data-action="add-plan">◷ ${draft.type === 'income' ? 'Planlı gelir ekle' : 'Planlı gider ekle'}</button>` : ''}<div class="field amount-field"><label for="form-amount">Tutar (₺) <span aria-hidden="true">*</span></label><div class="amount-entry"><span aria-hidden="true">₺</span><input id="form-amount" data-money-input name="amount" type="text" inputmode="decimal" autocomplete="off" required placeholder="0,00" value="${esc(draft.amount)}" aria-describedby="amount-help form-error"><button type="button" class="calc-trigger" data-action="open-calculator" aria-label="Hesap makinesini aç">⌗</button></div><p id="amount-help" class="field-hint">Tutar yazdıkça biçimlenir (1.234,00). Kuruş için virgül kullanın.</p></div>
     <div class="field"><label for="form-date">Tarih *</label><input id="form-date" name="transaction-date" autocomplete="off" type="date" min="1900-01-01" max="9999-12-31" required value="${esc(draft.date)}"><div class="date-shortcuts"><button type="button" data-action="form-date" data-offset="0">Bugün</button><button type="button" data-action="form-date" data-offset="-1">Dün</button></div></div>
     <div class="field"><label for="form-customer">Cari / müşteri <span class="optional">isteğe bağlı</span></label><div class="customer-autocomplete"><input id="form-customer" name="customerName" data-autocomplete="customerName" list="customer-suggestions" maxlength="200" autocomplete="off" value="${esc(draft.customerName)}" placeholder="Müşteri veya cari adı"><button type="button" class="customer-history-trigger" data-autocomplete-customer="form-customer" aria-label="Önceki cari ve müşteriler" title="Önceki cari ve müşteriler">⌕</button></div><datalist id="customer-suggestions">${suggestions('customerName').map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist></div>
     <div class="field"><label for="form-description">Açıklama <span class="optional">isteğe bağlı</span></label><input id="form-description" name="description" data-autocomplete="description" list="description-suggestions" maxlength="2000" autocomplete="off" value="${esc(draft.description)}" placeholder="İşlem ne içindi?"><datalist id="description-suggestions">${suggestions('description').map(s => `<option value="${esc(s)}"></option>`).join('')}</datalist><div id="description-chips" class="suggestion-chips">${descriptionChips()}</div></div>
@@ -549,7 +549,12 @@ async function readAttachments(files) {
 
 async function handleAction(button) {
   const action = button.dataset.action, id = button.dataset.id || button.dataset.accountId;
-  if (action === 'toggle-filters') { filterExpanded = !filterExpanded; preserveFocusRender(); }
+  if (action === 'add-plan') planModal(null, draft.type);
+  else if (action === 'new-projection-plan') planModal(null, button.dataset.type);
+  else if (action === 'edit-plan') planModal(id);
+  else if (action === 'delete-plan') { if (confirm('Bu plan silinsin mi? Gerçekleşmiş işlemler korunur.') && await commit(next => { next.plans = (next.plans || []).filter(p => p.id !== id); })) toast('Plan silindi'); }
+  else if (action === 'settle-plan') await settlePlan(id, button.dataset.date);
+  else if (action === 'toggle-filters') { filterExpanded = !filterExpanded; preserveFocusRender(); }
   else if (action === 'clear-filters') { filters = emptyFilters(); render(); $('#search-input')?.focus(); }
   else if (action === 'quick-date') {
     const now = today();
@@ -568,6 +573,7 @@ async function handleAction(button) {
   else if (action === 'delete-account') {
     const account = state.kasalar.find(k => k.id === id);
     if (!account) return;
+    if ((state.plans || []).some(p => p.kasaId === id)) { notice('Bu hesabın planları var. Önce planları düzenleyin, başka hesaba taşıyın veya silin.'); return; }
     if (state.transactions.some(t => t.kasaId === id)) { moveModal('account', id, true); return; }
     if (confirm(`“${account.name}” hesabı silinsin mi? Alt hesapları bir üst seviyeye alınır.`) && await commit(next => removeAccount(next, id))) toast('Hesap silindi');
   } else if (action === 'edit-transaction') {
@@ -613,7 +619,7 @@ async function handleAction(button) {
   } else if (action === 'confirm-import' && pendingImport && importCheckpoint) {
     if (draft.dirty && !confirm('Kaydedilmemiş işlem taslağı da silinecek. Yedek yüklensin mi?')) return;
     const loaded = pendingImport;
-    if (await commit(next => Object.assign(next, loaded), { recovery: true, importing: true, render: false, errorTarget: '#import-error' })) {
+    if (await commit(next => Object.assign(next, { plans: [], ...loaded }), { recovery: true, importing: true, render: false, errorTarget: '#import-error' })) {
       draft = blankDraft(state.activeKasaId); filters = emptyFilters(); currentTab = 'network';
       $('#notice').classList.add('hidden'); closeModal(); render(); toast('Yedek doğrulanarak yüklendi');
     }
@@ -686,6 +692,8 @@ document.addEventListener('click', async event => {
 document.addEventListener('submit', async event => {
   event.preventDefault();
   try {
+    if (event.target.id === 'plan-form') await savePlan(event.target);
+    if (event.target.id === 'projection-form') { const end=$('#projection-end').value; const group=$('#projection-group').value; try { Core.projection([],[],today(),end,group); projectionEnd=end; projectionGroup=group; render(); } catch(error) { showError(error,'#projection-error'); } }
     if (event.target.id === 'transaction-form') await saveTransaction();
     if (event.target.id === 'account-form') await saveAccount(event.target);
     if (event.target.id === 'move-form') await saveMove(event.target);
@@ -785,6 +793,47 @@ window.addEventListener('beforeunload', event => { if (draft.dirty || filePendin
 window.addEventListener('error', event => { console.error(event.error); notice('Beklenmeyen bir hata oluştu. Kaydedilmemiş alanları kontrol edin; gerekirse yedek alın.', true); });
 window.addEventListener('unhandledrejection', event => { console.error(event.reason); showError(new Error('İşlem tamamlanamadı. Kaydedilmemiş alanlarınızı kontrol edin.')); });
 
+let projectionEnd = (()=>{const d=new Date();d.setFullYear(d.getFullYear()+1);return Core.localDate(d);})();
+let projectionGroup='monthly';
+const frequencyLabels={once:'Tek seferlik',weekly:'Haftalık',monthly:'Aylık',quarterly:'3 ayda bir',yearly:'Yıllık'};
+const planCategories={income:['Maaş','Kira geliri','Banka / faiz geliri','Açık alacak','Periyodik alacak','Satış / hizmet','Emekli maaşı','Diğer'],expense:['Kira','Açık borç','Periyodik borç / taksit','Ortalama fatura','Eğitim','Maaş ödemesi','Vergi / SGK','Kredi','Sigorta','Abonelik','Diğer']};
+function planModal(id, type='income') {
+  const p=(state.plans||[]).find(x=>x.id===id);
+  if(id&&!p)return;
+  type=p?.type||type;
+  const cats=planCategories[type]||planCategories.income;
+  openModal(p?'Planı düzenle':type==='income'?'Planlı gelir':'Planlı gider', `<form id="plan-form" data-id="${esc(id||'')}" data-type="${esc(type)}"><div class="field"><label for="plan-title">Plan adı</label><input id="plan-title" maxlength="200" required value="${esc(p?.title||'')}" placeholder="Örn. kira, maaş, kredi"></div><div class="field"><label for="plan-category">Kategori</label><select id="plan-category">${cats.map(c=>`<option ${p?.category===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field"><label for="plan-account">Hesap</label><select id="plan-account">${accountOptions(p?.kasaId||state.activeKasaId)}</select></div><div class="field"><label for="plan-amount">Her dönem tutarı (₺)</label><input id="plan-amount" data-money-input inputmode="decimal" required value="${p?esc(Core.centsInput(p.amountCents)):''}" placeholder="0,00"></div><div class="field"><label for="plan-start">İlk vade</label><input id="plan-start" type="date" required value="${esc(p?.startDate||today())}"></div><div class="field"><label for="plan-frequency">Tekrar sıklığı</label><select id="plan-frequency">${Object.entries(frequencyLabels).map(([k,v])=>`<option value="${k}" ${p?.frequency===k?'selected':''}>${v}</option>`).join('')}</select></div><div class="field"><label for="plan-end">Son vade (isteğe bağlı)</label><input id="plan-end" type="date" value="${esc(p?.endDate||'')}"></div><p class="field-hint">Planlar gerçekleşene kadar bugünkü kasayı değiştirmez. Değişken faturalar için tahmini tutar girin.</p><p id="plan-error" class="inline-error" role="alert" tabindex="-1"></p><button class="primary-button" data-save type="submit">Planı kaydet</button></form>`);
+}
+async function savePlan(form) {
+  try {
+    const old=(state.plans||[]).find(p=>p.id===form.dataset.id);
+    const p={id:old?.id||uid(),kasaId:$('#plan-account').value,type:form.dataset.type,title:$('#plan-title').value.trim(),category:$('#plan-category').value,amountCents:Core.parseCents($('#plan-amount').value),startDate:$('#plan-start').value,frequency:$('#plan-frequency').value,endDate:$('#plan-end').value,settled:old?.settled||[]};
+    if(await commit(next=>{next.plans=(next.plans||[]).filter(x=>x.id!==p.id);next.plans.push(p);},{render:false,errorTarget:'#plan-error'})){closeModal();currentTab='projection';render();toast('Plan kaydedildi');}
+  }catch(error){showError(error,'#plan-error');}
+}
+async function settlePlan(id,date) {
+  const p=(state.plans||[]).find(x=>x.id===id);
+  if(!p||date>today()||!Core.planOccurrences(p,date,date).length)return;
+  const raw=prompt('Gerçekleşen tutar (₺):',Core.centsInput(p.amountCents));
+  if(raw===null)return;
+  try {
+    const amountCents=Core.parseCents(raw);
+    if(!confirm('Bu vadeyi bugünkü gerçek kasa hareketi olarak kaydetmek istiyor musunuz?'))return;
+    if(await commit(next=>{
+      const live=next.plans.find(x=>x.id===id);
+      if(!live||!Core.planOccurrences(live,date,date).length)throw new Error('Bu vade zaten gerçekleşmiş.');
+      live.settled.push(date);
+      next.transactions.push({id:uid(),kasaId:live.kasaId,type:live.type,amountCents,date:today(),customerName:'',description:live.title,attachments:[],createdAt:new Date().toISOString()});
+    }))toast('Gerçekleşen işlem kaydedildi');
+  }catch(error){showError(error);}
+}
+function projectionHTML() {
+  const ids=descendants(state.activeKasaId,true), plans=(state.plans||[]).filter(p=>ids.has(p.kasaId));
+  let forecast;
+  try{forecast=Core.projection(plans,accountTransactions(state.activeKasaId),today(),projectionEnd,projectionGroup);}catch(error){return `<p class="inline-error">${esc(error.message)}</p><button class="secondary-button" data-action="new-projection-plan" data-type="income">Plan ekle</button>`;}
+  const overdue=plans.flatMap(p=>Core.planOccurrences(p,p.startDate,today())).sort((a,b)=>a.date.localeCompare(b.date));
+  return `<section class="panel projection-panel"><h2>Gelecek mali durum</h2><p class="field-hint">Seçili hesap ve dahil edilen alt hesaplar · Tahmini nakit akışı</p><form id="projection-form"><div class="filter-grid"><div class="field"><label for="projection-end">Hedef tarih</label><input id="projection-end" type="date" min="${today()}" value="${esc(projectionEnd)}" required></div><div class="field"><label for="projection-group">Görünüm</label><select id="projection-group">${Object.entries({weekly:'Haftalık',monthly:'Aylık',yearly:'Yıllık'}).map(([k,v])=>`<option value="${k}" ${projectionGroup===k?'selected':''}>${v}</option>`).join('')}</select></div></div><button class="primary-button" type="submit">Projeksiyonu hesapla</button><p id="projection-error" class="inline-error" role="alert" tabindex="-1"></p></form><div class="projection-metrics">${[['Bugünkü bakiye',forecast.opening],['Beklenen gelir',forecast.income],['Beklenen gider',forecast.expense],['Hedef bakiye',forecast.balance],['En düşük tahmini bakiye',forecast.minBalance]].map(([k,v])=>`<div><small>${k}</small><strong class="${v<0?'expense-text':''}">${money(v)}</strong></div>`).join('')}</div>${forecast.minBalance<0?'<p class="inline-error">Dikkat: Bu dönemde nakit açığı öngörülüyor.</p>':''}<div class="projection-table"><table><thead><tr><th>Dönem sonu</th><th>Gelir</th><th>Gider</th><th>Bakiye</th></tr></thead><tbody>${forecast.rows.map(r=>`<tr><td>${dateText(r.end)}</td><td class="income-text">${money(r.income)}</td><td class="expense-text">${money(r.expense)}</td><td class="${r.balance<0?'expense-text':''}">${money(r.balance)}</td></tr>`).join('')}</tbody></table></div><p class="field-hint">Geçmişte vadesi dolmuş planlar tahmine otomatik eklenmez; aşağıdan gerçekleşenleri kaydedin. Bugünkü vadeler tahmine dahildir.</p></section><section class="panel projection-panel"><h2>Planlı gelir ve giderler</h2><div class="form-actions"><button class="primary-button" data-action="new-projection-plan" data-type="income">＋ Gelir</button><button class="primary-button expense" data-action="new-projection-plan" data-type="expense">− Gider</button></div>${plans.map(p=>`<div class="projection-plan"><strong>${esc(p.title)} · <span class="${p.type}-text">${money(p.amountCents)}</span></strong><small>${esc(p.category)} · ${frequencyLabels[p.frequency]} · ${dateText(p.startDate)}${p.endDate?' – '+dateText(p.endDate):''}</small><div class="form-actions"><button class="secondary-button" data-action="edit-plan" data-id="${esc(p.id)}">Düzenle</button><button class="secondary-button" data-action="delete-plan" data-id="${esc(p.id)}">Sil</button></div></div>`).join('')||'<p class="field-hint">Henüz plan eklenmedi.</p>'}</section><section class="panel projection-panel"><h2>Vadesi gelen / geçmiş planlar</h2>${overdue.slice(0,200).map(({date,plan:p})=>`<div class="projection-plan"><strong>${esc(p.title)} · ${money(p.amountCents)}</strong><small>${dateText(date)}</small><button class="secondary-button" data-action="settle-plan" data-id="${esc(p.id)}" data-date="${date}">Gerçekleşti olarak kaydet</button></div>`).join('')||'<p class="field-hint">Bekleyen vade yok.</p>'}${overdue.length>200?'<p>İlk 200 vade gösteriliyor.</p>':''}</section>`;
+}
 let importCheckpoint = false;
 (async function start() {
   try { await loadInitialState(); }

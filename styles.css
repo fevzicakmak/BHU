@@ -322,3 +322,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-v
 .customer-history-trigger:focus-visible { outline: 3px solid #43b581; outline-offset: 2px; }
 .field input[type="date"] { min-width: 0; max-width: 100%; }
 #form-account-label { margin: 7px 0 0; overflow-wrap: anywhere; }
+
+/* Cash-flow planning */
+.bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr));}.projection-panel{padding:16px;margin-bottom:12px;}.projection-panel h2{font-size:18px;margin:0 0 10px;}.projection-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0;}.projection-metrics>div{padding:10px;border:1px solid var(--line);border-radius:12px;min-width:0;}.projection-metrics small,.projection-plan small{display:block;font-size:12px;color:#52675d;}.projection-metrics strong{display:block;font-size:clamp(13px,3.5vw,20px);overflow-wrap:anywhere;}.projection-table{overflow-x:auto;}.projection-table table{width:100%;border-collapse:collapse;font-size:12px;}.projection-table th,.projection-table td{padding:9px 5px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;}.projection-table th:first-child,.projection-table td:first-child{text-align:left;}.projection-plan{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);}.projection-panel .form-actions{margin:8px 0;}
