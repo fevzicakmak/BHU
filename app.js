@@ -160,7 +160,7 @@ function render() {
   $('#app').classList.toggle('projection-view', currentTab === 'projection');
   $('#tab-content').classList.remove('forecast-stale');
   $('#summary').innerHTML = account ? summaryHTML(txs) : '';
-  $('#summary-caption').textContent = !account ? '' : currentTab === 'list' ? 'Listelenen işlemlerin toplamı · Dahil edilen alt hesaplarla birlikte' : 'Hesabın tüm dönem toplamı · Dahil edilen alt hesaplarla birlikte';
+  $('#summary-caption').textContent = !account ? '' : currentTab === 'list' ? 'Filtrelenen toplam · Arşivlenen gerçek işlemler dahil' : 'Hesabın tüm dönem toplamı · Dahil edilen alt hesaplarla birlikte';
   $('#tab-content').innerHTML = currentTab === 'list' ? listHTML(txs, filterError) : currentTab === 'add' ? formHTML() : currentTab === 'projection' ? projectionHTML() : networkHTML();
   const menu = $('#account-menu');
   if (!menu.classList.contains('hidden')) menu.innerHTML = accountMenuHTML();
@@ -452,7 +452,7 @@ async function saveMove(form) {
   if (okay) { closeModal(); toast('İşlemler taşındı'); }
 }
 async function downloadText(text, name, type = 'application/json') {
-  if (device.isNative) { const result = await device.exportBackup(text, name); return result.status === 'shared'; }
+  if (device.isNative) { const result = type==='application/json'?await device.exportBackup(text,name):await device.exportAttachment({name,type,url:'data:'+type+';base64,'+btoa(Array.from(new TextEncoder().encode(text),b=>String.fromCharCode(b)).join(''))}); return result.status === 'shared'; }
   const url = URL.createObjectURL(new Blob([text], { type }));
   const link = document.createElement('a');
   link.href = url; link.download = name; link.click();
@@ -685,6 +685,7 @@ document.addEventListener('click', async event => {
       render(); $(`[data-form-type="${draft.type}"]`)?.focus(); return;
     }
     if (target.dataset.description) { setDraftField('description', target.dataset.description); $('#form-description').value = draft.description; return; }
+    if(target.dataset.removePlanFile){if(planFilesPending||saving)return;planFiles=planFiles.filter(a=>a.id!==target.dataset.removePlanFile);$('#plan-files').innerHTML=attachmentsHTML(planFiles,true).replaceAll('data-remove-attachment','data-remove-plan-file');return;}
     if (target.dataset.removeAttachment) {
       setDraftField('attachments', draft.attachments.filter(a => a.id !== target.dataset.removeAttachment));
       $('#form-attachments').innerHTML = attachmentsHTML(draft.attachments, true); return;
@@ -782,6 +783,7 @@ document.addEventListener('change', async event => {
     if (el.id === 'form-date' || el.id === 'entry-frequency') { if(el.id==='entry-frequency'){draft.plannedMode=true;if(el.value==='once')draft.planEnd='';} render(); return; }
     if (el.id === 'form-customer') refreshEntrySuggestions();
   }
+  if (el.id === 'plan-file-input') await readPlanFiles(el.files);
   if (el.id === 'file-input') await readAttachments(el.files);
   if (el.id === 'import-input') { importCheckpoint = false; await inspectImport(el.files[0]); if (el.isConnected) el.value = ''; }
 });
@@ -817,23 +819,43 @@ let projectionCount=6;
 let projectionGroup='monthly';
 const frequencyLabels={once:'Tek seferlik',weekly:'Haftalık',monthly:'Aylık',quarterly:'3 ayda bir',yearly:'Yıllık'};
 const planCategories={income:['Maaş','Kira geliri','Banka / faiz geliri','Açık alacak','Periyodik alacak','Satış / hizmet','Emekli maaşı','Diğer'],expense:['Kira','Açık borç','Periyodik borç / taksit','Ortalama fatura','Eğitim','Maaş ödemesi','Vergi / SGK','Kredi','Sigorta','Abonelik','Diğer']};
+let planFiles=[],planFilesPending=false,planEditToken=null;
+async function readPlanFiles(files){
+  if(planFilesPending||saving)return;
+  const token=planEditToken, input=$('#plan-file-input'), id=$('#plan-form')?.dataset.id;
+  planFilesPending=true;filePending=true;updateSaveButtons();
+  try{
+    const list=[...files];
+    if(planFiles.length+list.length>20)throw Error('En fazla 20 belge eklenebilir.');
+    if(list.some(f=>f.size>Core.MAX_FILE_BYTES||!Core.MIME_TYPES.has(f.type||'application/octet-stream')))throw Error('Dosya türü veya boyutu desteklenmiyor (en fazla 1 MB).');
+    const total=[...state.transactions.flatMap(t=>t.attachments),...(state.plans||[]).filter(p=>p.id!==id).flatMap(p=>p.attachments||[]),...planFiles,...list].reduce((n,f)=>n+f.size,0);
+    if(total>2*1024*1024)throw Error('Toplam belge sınırı 2 MB.');
+    const added=[];
+    for(const f of list){const url=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reader.onabort=()=>reject(Error('Dosya okunamadı.'));reader.readAsDataURL(f);});added.push(Core.attachment({id:uid(),name:f.name,size:f.size,type:f.type||'application/octet-stream',url}));}
+    if(token===planEditToken&&$('#plan-files')){planFiles.push(...added);$('#plan-files').innerHTML=attachmentsHTML(planFiles,true).replaceAll('data-remove-attachment','data-remove-plan-file');}
+  }catch(error){if(token===planEditToken)showError(error,'#plan-error');}
+  finally{planFilesPending=false;filePending=false;if(input?.isConnected)input.value='';updateSaveButtons();}
+}
 function planModal(id, type='income') {
   const p=(state.plans||[]).find(x=>x.id===id);
   if(id&&!p)return;
   type=p?.type||type;
-  const cats=planCategories[type]||planCategories.income;
-  openModal(p?'Planı düzenle':type==='income'?'Planlı gelir':'Planlı gider', `<form id="plan-form" data-id="${esc(id||'')}" data-type="${esc(type)}"><div class="field"><label for="plan-title">Plan adı</label><input id="plan-title" maxlength="200" required value="${esc(p?.title||'')}" placeholder="Örn. kira, maaş, kredi"></div><div class="field"><label for="plan-category">Kategori</label><select id="plan-category">${cats.map(c=>`<option ${p?.category===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field"><label for="plan-customer">Cari / müşteri</label><input id="plan-customer" maxlength="200" value="${esc(p?.customerName||'')}"></div><div class="field"><label for="plan-description">Açıklama</label><input id="plan-description" maxlength="2000" value="${esc(p?.description||'')}"></div><div class="field"><label for="plan-account">Hesap</label><select id="plan-account">${accountOptions(p?.kasaId||state.activeKasaId)}</select></div><div class="field"><label for="plan-amount">Her dönem tutarı (₺)</label><input id="plan-amount" data-money-input inputmode="decimal" required value="${p?esc(Core.centsInput(p.amountCents)):''}" placeholder="0,00"></div><div class="field"><label for="plan-start">İlk vade</label><input id="plan-start" type="date" required value="${esc(p?.startDate||today())}"></div><div class="field"><label for="plan-frequency">Tekrar sıklığı</label><select id="plan-frequency">${Object.entries(frequencyLabels).map(([k,v])=>`<option value="${k}" ${p?.frequency===k?'selected':''}>${v}</option>`).join('')}</select></div><div class="field"><label for="plan-end">Son vade (isteğe bağlı)</label><input id="plan-end" type="date" value="${esc(p?.endDate||'')}"></div><p class="field-hint">Planlar gerçekleşene kadar bugünkü kasayı değiştirmez. Değişken faturalar için tahmini tutar girin.</p><p id="plan-error" class="inline-error" role="alert" tabindex="-1"></p><button class="primary-button" data-save type="submit">Planı kaydet</button></form>`);
+  planFiles=copyData(p?.attachments||[]);planEditToken=uid();
+  const cats=[...new Set([...(planCategories[type]||planCategories.income),...(p?.category?[p.category]:[])])];
+  openModal(p?'Planı düzenle':type==='income'?'Planlı gelir':'Planlı gider', `<form id="plan-form" data-id="${esc(id||'')}" data-type="${esc(type)}"><div class="field"><label for="plan-title">Plan adı</label><input id="plan-title" maxlength="200" required value="${esc(p?.title||'')}" placeholder="Örn. kira, maaş, kredi"></div><div class="field"><label for="plan-category">Kategori</label><select id="plan-category"><option value="">Seçiniz</option>${cats.map(c=>`<option ${p?.category===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div><div class="field"><label for="plan-customer">Cari / müşteri</label><input id="plan-customer" maxlength="200" value="${esc(p?.customerName||'')}"></div><div class="field"><label for="plan-description">Açıklama</label><input id="plan-description" maxlength="2000" value="${esc(p?.description||'')}"></div><div class="field"><label for="plan-account">Hesap</label><select id="plan-account">${accountOptions(p?.kasaId||state.activeKasaId)}</select></div><div class="field"><label for="plan-amount">Her dönem tutarı (₺)</label><input id="plan-amount" data-money-input inputmode="decimal" required value="${p?esc(Core.centsInput(p.amountCents)):''}" placeholder="0,00"></div><div class="field"><label for="plan-start">İlk vade</label><input id="plan-start" type="date" required value="${esc(p?.startDate||today())}"></div><div class="field"><label for="plan-frequency">Tekrar sıklığı</label><select id="plan-frequency">${Object.entries(frequencyLabels).map(([k,v])=>`<option value="${k}" ${p?.frequency===k?'selected':''}>${v}</option>`).join('')}</select></div><div class="field"><label for="plan-end">Son vade (isteğe bağlı)</label><input id="plan-end" type="date" value="${esc(p?.endDate||'')}"></div><div class="field"><label for="plan-file-input">Belge / fotoğraf ekle</label><input id="plan-file-input" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"><div id="plan-files">${attachmentsHTML(planFiles,true).replaceAll('data-remove-attachment','data-remove-plan-file')}</div></div><p class="field-hint">Planlar gerçekleşene kadar bugünkü kasayı değiştirmez. Değişken faturalar için tahmini tutar girin.</p><p id="plan-error" class="inline-error" role="alert" tabindex="-1"></p><button class="primary-button" data-save type="submit">Planı kaydet</button></form>`);
 }
 async function savePlan(form) {
+  if(saving||filePending||planFilesPending)return;
   try {
     const old=(state.plans||[]).find(p=>p.id===form.dataset.id);
-    const p={id:old?.id||uid(),kasaId:$('#plan-account').value,type:form.dataset.type,title:$('#plan-title').value.trim(),category:$('#plan-category').value,customerName:$('#plan-customer').value.trim(),description:$('#plan-description').value.trim(),attachments:old?.attachments||[],archived:old?.archived||false,amountCents:Core.parseCents($('#plan-amount').value),startDate:$('#plan-start').value,frequency:$('#plan-frequency').value,endDate:$('#plan-frequency').value==='once'?'':$('#plan-end').value,settled:old?.settled||[]};
-    if(await commit(next=>{next.plans=(next.plans||[]).filter(x=>x.id!==p.id);next.plans.push(p);},{render:false,errorTarget:'#plan-error'})){closeModal();currentTab='projection';render();toast('Plan kaydedildi');}
+    if(form.dataset.id&&!old)throw Error('Plan artık bulunamıyor.');
+    const p={id:old?.id||uid(),kasaId:$('#plan-account').value,type:form.dataset.type,title:$('#plan-title').value.trim(),category:$('#plan-category').value,customerName:$('#plan-customer').value.trim(),description:$('#plan-description').value.trim(),attachments:copyData(planFiles),archived:old?.archived||false,amountCents:Core.parseCents($('#plan-amount').value),startDate:$('#plan-start').value,frequency:$('#plan-frequency').value,endDate:$('#plan-frequency').value==='once'?'':$('#plan-end').value,settled:old?.settled||[]};
+    if(await commit(next=>{if(old&&!next.plans?.some(x=>x.id===old.id&&JSON.stringify(x)===JSON.stringify(old)))throw Error('Plan değişmiş; yeniden açın.');next.plans=(next.plans||[]).filter(x=>x.id!==p.id);next.plans.push(p);},{render:false,errorTarget:'#plan-error'})){closeModal();currentTab='projection';render();toast('Plan kaydedildi');}
   }catch(error){showError(error,'#plan-error');}
 }
 async function settlePlan(id,date) {
   const p=(state.plans||[]).find(x=>x.id===id);
-  if(!p||date>today()||!Core.planOccurrences(p,date,date).length)return;
+  if(!p||p.archived||date>today()||!Core.planOccurrences(p,date,date).length)return;
   const raw=prompt('Gerçekleşen tutar (₺):',Core.centsInput(p.amountCents));
   if(raw===null)return;
   try {
@@ -843,7 +865,7 @@ async function settlePlan(id,date) {
       const live=next.plans.find(x=>x.id===id);
       if(!live||!Core.planOccurrences(live,date,date).length)throw new Error('Bu vade zaten gerçekleşmiş.');
       live.settled.push(date);
-      next.transactions.push({id:uid(),kasaId:live.kasaId,type:live.type,amountCents,date:today(),customerName:live.customerName||'',description:live.description||live.title,attachments:(live.attachments||[]).map(a=>({...a,id:uid()})),createdAt:new Date().toISOString()});
+      next.transactions.push({id:uid(),kasaId:live.kasaId,type:live.type,amountCents,date:today(),customerName:live.customerName||'',description:live.description||live.title,attachments:[],createdAt:new Date().toISOString()});
     }))toast('Gerçekleşen işlem kaydedildi');
   }catch(error){showError(error);}
 }
