@@ -24,7 +24,7 @@ with sync_playwright() as p:
             return {boxes, headerPadding:parseFloat(getComputedStyle(document.querySelector('.topbar')).paddingTop),
                 navPadding:parseFloat(getComputedStyle(document.querySelector('.bottom-nav')).paddingBottom)};
         }""")
-        assert len(geometry['boxes'])==8,geometry
+        assert len(geometry['boxes'])==9,geometry
         for box in geometry['boxes']:
             assert box['top']>=top-1 and box['bottom']<=height-bottom+1,(geometry,box)
             assert box['left']>=left-1 and box['right']<=width-right+1,(geometry,box)
@@ -45,7 +45,8 @@ with sync_playwright() as p:
     page.evaluate('() => { window.structuredClone = undefined; }')
     root = create_account(page,'WebKit ana hesap')
     child = create_account(page,'Alt hesap',root)
-    expect(page.locator('.bottom-nav .nav-item')).to_have_count(3)
+    expect(page.locator('.bottom-nav .nav-item')).to_have_count(4)
+    expect(page.locator('[data-tab="projection"]')).to_have_count(1)
     expect(page.locator('[data-tab="stats"]')).to_have_count(0)
     expect(page.locator('.stats-detail, .stats-line')).to_have_count(0)
     expect(page.locator('.network-title')).to_contain_text('Alt/üst hesap şeması')
