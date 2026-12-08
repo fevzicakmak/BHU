@@ -325,3 +325,48 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-v
 
 /* Cash-flow planning */
 .bottom-nav{grid-template-columns:repeat(4,minmax(0,1fr));}.projection-panel{padding:16px;margin-bottom:12px;}.projection-panel h2{font-size:18px;margin:0 0 10px;}.projection-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0;}.projection-metrics>div{padding:10px;border:1px solid var(--line);border-radius:12px;min-width:0;}.projection-metrics small,.projection-plan small{display:block;font-size:12px;color:#52675d;}.projection-metrics strong{display:block;font-size:clamp(13px,3.5vw,20px);overflow-wrap:anywhere;}.projection-table{overflow-x:auto;}.projection-table table{width:100%;border-collapse:collapse;font-size:12px;}.projection-table th,.projection-table td{padding:9px 5px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;}.projection-table th:first-child,.projection-table td:first-child{text-align:left;}.projection-plan{display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);}.projection-panel .form-actions{margin:8px 0;}
+
+/* Projection: compact, mobile-first hierarchy, isolated from other screens. */
+.projection-view #summary,.projection-view #summary-caption{display:none}
+.projection-view .content{padding-top:12px}
+.projection-view .projection-panel{padding:14px;margin:0 0 12px;min-width:0}
+.forecast-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.forecast-heading h2{font-size:23px;line-height:1.15;margin:2px 0 3px}
+.forecast-kicker{font-size:10px;letter-spacing:.12em;font-weight:800;color:#087f5b;margin:0}
+.forecast-heading .field-hint{font-size:12px;line-height:1.4;margin:0}
+.forecast-fields{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:9px;align-items:end}
+.forecast-fields .field{min-width:0;margin:0}
+.forecast-fields label{font-size:12px;display:block;margin-bottom:5px}
+.forecast-fields input,.forecast-fields select{box-sizing:border-box;display:block;width:100%;min-width:0;max-width:100%;height:44px;min-height:44px;font-size:16px;padding:8px 9px;border-radius:10px}
+.forecast-fields input[type=date]{appearance:none;-webkit-appearance:none;text-align:left}
+.forecast-fields input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:0;margin:0}
+.forecast-calculate{min-height:42px;font-size:14px;margin-top:9px}
+.forecast-controls .inline-error:empty{display:none}
+.forecast-hero{background:#e9f6ef;border:1px solid #c5e5d3;border-radius:13px;padding:13px 14px;margin:12px 0 8px;display:grid;gap:4px;color:#095c43;min-width:0}
+.forecast-hero small{font-size:12px;font-weight:650}.forecast-hero strong{font-size:clamp(23px,6vw,34px);line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.forecast-hero span{font-size:12px;color:#46665a;overflow-wrap:anywhere}
+.forecast-hero.forecast-negative{background:#fff1f1;border-color:#edcccc;color:#b42328}
+.forecast-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.forecast-totals>div{min-width:0;padding:10px;border:1px solid var(--line);border-radius:11px}
+.forecast-totals small{display:block;font-size:12px;color:#52675d;margin-bottom:4px}
+.forecast-totals strong{display:block;font-size:clamp(14px,4vw,21px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.forecast-min{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 2px;font-size:12px;color:#52675d}
+.forecast-min strong{text-align:right;overflow-wrap:anywhere;min-width:0;color:#244439;font-variant-numeric:tabular-nums}
+.forecast-min.forecast-risk,.forecast-min.forecast-risk strong{color:#b42328}
+.forecast-plan-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.forecast-plan-buttons button{width:100%;min-width:0;min-height:40px;padding:7px 5px;font-size:13px;white-space:normal}
+.forecast-overview .forecast-plan-buttons button:first-child{color:#087f5b;background:#eff8f3;border-color:#c5e5d3}
+.forecast-overview .forecast-plan-buttons button:last-child{color:#b42328;background:#fff4f4;border-color:#efd3d3}
+.forecast-section-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:9px}
+.forecast-section-heading h2{font-size:16px;margin:0}.forecast-section-heading span{font-size:12px;color:#52675d}
+.projection-view .projection-table{max-width:100%;border:1px solid var(--line);border-radius:10px;max-height:330px;overflow:auto}
+.projection-view .projection-table table{font-size:11px;min-width:100%;font-variant-numeric:tabular-nums}
+.projection-view .projection-table th{position:sticky;top:0;background:#edf5f0;color:#244439;font-weight:750;z-index:1}
+.projection-view .projection-table th,.projection-view .projection-table td{padding:10px 5px}
+.projection-view .projection-table td:last-child{font-weight:700}
+.forecast-details summary{cursor:pointer;font-size:15px;font-weight:750;min-height:28px;line-height:28px}
+.forecast-details summary span{float:right;color:#52675d;font-size:12px}
+.forecast-detail-body{margin-top:8px}
+.forecast-plan-line{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:14px}
+.forecast-plan-line strong{min-width:0;overflow-wrap:anywhere}.forecast-plan-line strong:last-child{text-align:right}
+.projection-view .nav-item[data-tab=projection].active{background:#e8f5ee;border-radius:12px}
+@media(max-width:350px){.projection-view .projection-panel{padding:11px}.forecast-fields{gap:6px}.forecast-fields input,.forecast-fields select{padding:7px 5px}.forecast-min{align-items:flex-start;flex-direction:column;gap:3px}.projection-view .projection-table th,.projection-view .projection-table td{padding:9px 4px}}
