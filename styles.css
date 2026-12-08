@@ -374,3 +374,20 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-v
 .forecast-chart-panel{overflow:hidden}.forecast-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#52675d;margin:8px 0 10px}.forecast-legend span{display:flex;align-items:center;gap:5px}.forecast-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}.legend-income{background:#16966b}.legend-expense{background:#d94b50}.legend-balance{background:#2464c5}.forecast-chart-scroll{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 0;background:white}.forecast-chart{display:block;max-width:none;min-width:100%;font-family:inherit}.forecast-chart-panel .field-hint{font-size:11px;margin:8px 0 0}.forecast-fields input[type=number]{font-variant-numeric:tabular-nums}
 
 .forecast-stale .forecast-hero,.forecast-stale .forecast-totals,.forecast-stale .forecast-min,.forecast-stale .forecast-chart-panel,.forecast-stale .forecast-periods{opacity:.55}.forecast-fields input[aria-invalid=true]{border-color:#b42328}.forecast-controls{margin-bottom:8px}
+
+/* Integrated recurring entry controls */
+.entry-frequency{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.entry-frequency-label{font-size:12px;font-weight:650;color:#52675d;flex:0 0 auto}
+.entry-frequency-toggle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;border-radius:10px;background:#eff3f1;min-width:0;max-width:230px;flex:1}
+.entry-frequency-toggle button{font-size:12px;font-weight:650;padding:7px 5px;min-height:34px;border-radius:8px;color:#52675d;background:transparent;white-space:nowrap}
+.entry-frequency-toggle button.selected{background:white;color:#087f5b;box-shadow:0 1px 4px #183c2a18}
+.entry-plan-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:11px;border:1px solid #d7e8de;border-radius:12px;background:#f4f9f6}
+.entry-plan-fields .field{min-width:0;margin:0}
+.entry-plan-fields .entry-category,.entry-plan-hint{grid-column:1/-1}
+.entry-plan-hint{font-size:12px;line-height:1.4;color:#46665a;margin:0}
+#transaction-form .field{min-width:0}
+#transaction-form input[type=date],#transaction-form select{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+#transaction-form input[type=date]{-webkit-appearance:none;appearance:none}
+#transaction-form input[type=date]::-webkit-date-and-time-value{margin:0;min-height:0}
+#transaction-form [hidden]{display:none!important}
+@media(max-width:350px){.entry-frequency{gap:5px}.entry-frequency-toggle button{font-size:11px}.entry-plan-fields{grid-template-columns:1fr}}
