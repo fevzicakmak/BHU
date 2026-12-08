@@ -22,12 +22,19 @@ with sync_playwright() as p:
         executable = os.environ.get('BROWSER_EXECUTABLE') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None)
         browser = p.chromium.launch(headless=True, executable_path=executable, args=['--no-sandbox'])
 
+    active_context = None
+
     def open_app(backend):
+        global active_context
+        if active_context is not None:
+            active_context.close()
+            active_context = None
         if backend == 'web':
             context, page = web.setup(browser, seed=native.seed(), viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, locale='tr-TR')
         else:
             context, page = native.setup_native(browser)
             page.set_viewport_size({'width': 390, 'height': 844})
+        active_context = context
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.locator('[data-tab="add"]').click()
@@ -49,7 +56,9 @@ with sync_playwright() as p:
         assert not errors, errors
         results.append({'backend': backend, 'scenario': name, 'passed': True})
         print('PASS', backend, name, flush=True)
+        global active_context
         context.close()
+        active_context = None
 
     def paste(page, selector, text):
         # Exercise the clipboard event handler without accessing the system clipboard.
@@ -190,7 +199,9 @@ with sync_playwright() as p:
         }""")
         expect(page.locator('#form-amount')).to_have_value('1.250,50')
         page.locator('#form-customer').fill('Örnek Müşteri')
+        expect(page.locator('#form-customer')).to_have_value('Örnek Müşteri')
         page.locator('#form-description').fill('Biçim denemesi')
+        expect(page.locator('#form-description')).to_have_value('Biçim denemesi')
         page.locator('[data-form-type="expense"]').click()
         expect(page.locator('#form-amount')).to_have_value('1.250,50')
         for width in (320, 390, 768):
@@ -199,10 +210,12 @@ with sync_playwright() as p:
             assert page.locator('#form-date').evaluate('(e)=>e.getBoundingClientRect().right<=innerWidth+1')
         page.set_viewport_size({'width':390,'height':844})
         page.screenshot(path=str(ART / f'form-{backend}-{args.browser}.png'), full_page=True)
+        expect(page.locator('#form-customer')).to_have_value('Örnek Müşteri')
+        expect(page.locator('#form-description')).to_have_value('Biçim denemesi')
         save(page)
         entry = records(page, backend)[0]
         assert entry['amountCents'] == 125050 and entry['type'] == 'expense'
-        assert entry['customerName'] == 'Örnek Müşteri' and entry['description'] == 'Biçim denemesi'
+        assert entry['customerName'] == 'Örnek Müşteri' and entry['description'] == 'Biçim denemesi', repr(entry)
         done(context, page, errors, backend, 'composition fallback, re-render preservation and 320/390/768 layout')
 
     browser.close()
