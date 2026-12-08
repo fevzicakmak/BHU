@@ -142,11 +142,12 @@ class TransactionAccountTests(unittest.TestCase):
         self._scenario_context.close()
         self._scenario_context = None
 
-    def test_removed_controls_and_renamed_three_tab_navigation(self):
+    def test_removed_controls_and_four_tab_navigation(self):
         for backend in BACKENDS:
             with self.subTest(backend=backend):
                 page = self.open_app(backend, fixture())
-                expect(page.locator('.bottom-nav .nav-item')).to_have_count(3)
+                expect(page.locator('.bottom-nav .nav-item')).to_have_count(4)
+                expect(page.locator('[data-tab="projection"]')).to_have_count(1)
                 expect(page.locator('[data-tab="stats"]')).to_have_count(0)
                 expect(page.locator('.stats-detail, .stats-line')).to_have_count(0)
                 expect(page.locator('.network-title')).to_contain_text('Alt/üst hesap şeması')
@@ -158,7 +159,7 @@ class TransactionAccountTests(unittest.TestCase):
                 expect(page.locator('[data-autocomplete-select="form-account"]')).to_have_count(0)
                 expect(page.locator('button[name="saveAnother"]')).to_have_count(0)
                 expect(page.locator('#form-account-label')).to_contain_text('Ana hesap')
-                self.done(backend, 'three tabs and requested removals/rename')
+                self.done(backend, 'four tabs and requested removals/rename')
 
     def test_clean_deleted_account_uses_replacement_without_reselection(self):
         for backend in BACKENDS:
